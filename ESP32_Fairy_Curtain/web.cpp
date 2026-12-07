@@ -286,6 +286,8 @@ void handleMotifGet() {
   doc["id"]   = id;
   doc["name"] = (const char*)nm;
   doc["user"] = Motifs::isUser(id);
+  doc["edited"]   = Motifs::isEdited(id);
+  doc["editable"] = Motifs::isEditable(id);
   doc["px"]   = (const char*)hex;
   sendJson(doc);
 }
@@ -298,6 +300,7 @@ void handleMotifSave() {
   const int id = doc["id"].is<int>() ? doc["id"].as<int>() : -1;
   const int res = Motifs::save(id, doc["name"] | "", f);
   if (res == -1) { sendError("full"); return; }
+  if (res == -3) { sendError("not editable"); return; }
   if (res < 0)   { sendError("flash"); return; }
   JsonDocument out;
   out["ok"] = true;
@@ -314,6 +317,14 @@ void handleMotifDelete() {
   // Deleted the chosen one -> the next motif that is left
   Settings::Values v = Settings::get();
   if (v.motifId == id) { v.motifId = Motifs::next(id); Settings::set(v); }
+  s_srv.send(200, "application/json", "{\"ok\":true}");
+}
+
+void handleMotifReset() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  const int id = doc["id"] | -1;
+  if (id < 0 || !Motifs::resetBuiltin(id)) { sendError("not edited"); return; }
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -466,6 +477,7 @@ void begin() {
   s_srv.on("/api/motif/save",        HTTP_POST, handleMotifSave);
   s_srv.on("/api/motif/delete",      HTTP_POST, handleMotifDelete);
   s_srv.on("/api/motif/restore",     HTTP_POST, handleMotifRestore);
+  s_srv.on("/api/motif/reset",       HTTP_POST, handleMotifReset);
   s_srv.on("/api/motif/show",        HTTP_POST, handleMotifShow);
   s_srv.on("/api/motif/preview",     HTTP_POST, handleMotifPreview);
   s_srv.on("/api/curtain/reconnect", HTTP_POST, handleCurtainReconnect);

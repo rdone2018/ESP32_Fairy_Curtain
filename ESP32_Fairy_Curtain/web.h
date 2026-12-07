@@ -12,8 +12,10 @@
  *   POST /api/mode         {mode: AUTO|CLOCK|PLANE|RADAR|FORECAST|ROTATE|MOTIF}
  *   POST /api/curtain/test       colour test picture for 15 s
  *   GET  /api/motifs             motif list {builtin:[{id,name}], user:[…], active, chosen, cycle}
- *   GET  /api/motif?id=N         one motif {id, name, user, px: 800 hex chars}
- *   POST /api/motif/save         {id?, name, px} -> {id}; without id a new user motif
+ *   GET  /api/motif?id=N         one motif {id, name, user, edited, editable, px: 800 hex chars}
+ *   POST /api/motif/save         {id?, name, px} -> {id}; without id a new user motif,
+ *                                with a Christmas motif's id that motif is edited in place
+ *   POST /api/motif/reset        {id} – edited Christmas motif back to the original
  *   POST /api/motif/delete       {id} – user motif erased, built-in one hidden (not the last motif)
  *   POST /api/motif/restore      bring back all deleted built-in motifs -> {restored}
  *   POST /api/motif/show         {id} -> motif screen with that motif

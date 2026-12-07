@@ -26,7 +26,9 @@ z projektu [LED_Matrix_Panel](https://github.com/petus/LED_Matrix_Panel).
 
 **Editor motivů** (záložka Motivy): kreslení prstem nebo myší do mřížky 20 × 20, 9 barev + zhasnuto + vlastní odstín,
 výplň plochy, kapátko, „Ukázat na závěsu“ (60 s) i živý náhled. Uložit jde až 16 vlastních motivů (flash, NVS),
-upravit je nebo smazat. Vánoční motiv se dá vzít jako předloha („Upravit kopii“).
+upravit je nebo smazat. Vánoční motivy jde upravit přímo („Upravit“, pak „Uložit“): upravený obrázek se uloží
+do flash, originál zůstává ve firmwaru a tlačítko „Originál“ ho vrátí („Uložit jako nový“ originál nechá a kopii
+přidá do Mých motivů). „PF <rok>“ se kreslí za běhu, upravit jde jen jeho kopie.
 Z vánoční knihovny jde motiv také smazat: jen se skryje (pixel art zůstává ve firmwaru) a tlačítko
 „Obnovit smazané motivy“ ho vrátí. Poslední zbývající motiv smazat nejde.
 
@@ -131,14 +133,15 @@ Webové API (obrázek = 800 hex znaků, 400 bajtů barev řádek po řádku):
 |--------|--------|---------|
 | GET  | `/api/motifs` | seznam: `builtin` (bez smazaných), `user`, `userMax`, `hidden`, `chosen`, `cycle` |
 | GET  | `/api/motif?id=N` | jeden motiv: `id`, `name`, `user`, `px` |
-| POST | `/api/motif/save` | `{id?, name, px}`; bez `id` nový motiv, vrací `id` |
+| POST | `/api/motif/save` | `{id?, name, px}`; bez `id` nový motiv, s `id` vánočního motivu ho upraví přímo; vrací `id` |
+| POST | `/api/motif/reset` | `{id}`, upravený vánoční motiv zpět na originál |
 | POST | `/api/motif/delete` | `{id}`; vlastní motiv se vymaže, vánoční skryje; ne poslední motiv |
 | POST | `/api/motif/restore` | vrátí všechny smazané vánoční motivy, vrací `restored` |
 | POST | `/api/motif/show` | `{id}`, přepne na obrazovku Motiv |
 | POST | `/api/motif/preview` | `{px}`, obrázek na 60 s (náhled z editoru) |
 
 Id 0 až 14 jsou vánoční motivy (14 = PF s rokem), id 100 až 115 vlastní.
-Smazané vánoční motivy jsou bitová maska pod klíčem `hidden` ve stejném namespace.
+Smazané vánoční motivy jsou bitová maska pod klíčem `hidden` ve stejném namespace, upravené bloby `b0` až `b13`.
 
 ## Protokol
 

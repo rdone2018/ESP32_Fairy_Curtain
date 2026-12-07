@@ -29,9 +29,12 @@ namespace Motifs {
 
   uint8_t builtinCount();         // all built-in, deleted ones included
   uint8_t hiddenCount();          // built-in motifs deleted by the user
+  uint8_t editedCount();          // built-in motifs edited in place
   uint8_t userCount();
   bool    isUser(uint16_t id);
   bool    exists(uint16_t id);
+  bool    isEdited(uint16_t id);    // built-in motif with an edited picture
+  bool    isEditable(uint16_t id);  // can be overwritten by save() (all but "PF <year>")
 
   /// Draw a motif. local = current time (for "PF <year>"), may be nullptr.
   /// Returns false when the motif does not exist (frame is then cleared).
@@ -40,10 +43,15 @@ namespace Motifs {
   /// Name of a motif (built-in: Czech or English by lang).
   bool name(uint16_t id, uint8_t lang, char* out, size_t cap);
 
-  /// Save a user motif. id = existing user id to overwrite, or -1 for a new
-  /// one. Returns the id, -1 when all USER_MAX slots are taken, -2 on a flash
-  /// error.
+  /// Save a motif. id = existing motif to overwrite, or -1 for a new user
+  /// motif. A built-in motif is edited in place: the picture (and a name, when
+  /// it differs from the original one) is stored in flash, the original stays
+  /// in the firmware (resetBuiltin()). Returns the id, -1 when all USER_MAX
+  /// slots are taken, -2 on a flash error, -3 when the motif cannot be edited.
   int save(int id, const char* name, const Frame& f);
+
+  /// Throw away the edits of a built-in motif (back to the original).
+  bool resetBuiltin(uint16_t id);
 
   /// Delete a motif. A user motif is erased; a built-in one stays in the
   /// firmware but is hidden (remembered in flash, see restoreBuiltin()).
@@ -60,7 +68,7 @@ namespace Motifs {
   /// +1 after every save / delete – lets the station redraw an edited motif.
   uint32_t version();
 
-  /// {builtin:[{id,name}] (not deleted), user:[{id,name}], userMax, hidden}
+  /// {builtin:[{id,name,edited?,fixed?}] (not deleted), user:[{id,name}], userMax, hidden}
   void listJson(JsonObject out, uint8_t lang);
 
 }  // namespace Motifs

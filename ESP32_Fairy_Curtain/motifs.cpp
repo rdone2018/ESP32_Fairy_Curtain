@@ -11,6 +11,8 @@
  * 16 motifs take about 7 kB of the 20 kB NVS partition.
  * Deleted built-in motifs: key "hidden", one bit per built-in id (the pixel
  * art stays in the firmware, so they can be restored).
+ * Edited built-in motifs: key "b<id>", the same blob as a user motif (name
+ * "" = the original, translated name). Deleting the key = the original again.
  */
 #include "motifs.h"
 #include "config.h"
@@ -357,8 +359,10 @@ struct Stored {
 constexpr const char* NVS_HIDDEN = "hidden";   // built-in motifs deleted by the user
 
 char     s_names[Motifs::USER_MAX][Motifs::MOTIF_NAME_LEN];
+char     s_bnames[ART_COUNT][Motifs::MOTIF_NAME_LEN];   // edited built-in: own name ("" = original)
 uint16_t s_used    = 0;           // bit per slot
 uint32_t s_hidden  = 0;           // bit per built-in motif (the firmware keeps them, just not shown)
+uint32_t s_edited  = 0;           // bit per built-in motif with an edited picture in NVS ("b<id>")
 uint32_t s_version = 1;
 
 static_assert(BUILTIN_ALL <= 32, "hidden mask holds 32 built-in motifs");
@@ -373,6 +377,7 @@ bool saveHidden() {
 }
 
 void key(uint8_t slot, char* out) { snprintf(out, 6, "m%u", slot); }
+void bkey(uint8_t id, char* out)  { snprintf(out, 6, "b%u", id); }   // edited built-in motif
 
 uint8_t charColor(char c) {
   switch (c) {
@@ -415,9 +420,7 @@ int slotOf(uint16_t id) {
   return id - Motifs::USER_BASE;
 }
 
-bool readSlot(uint8_t slot, Stored& s) {
-  char k[6];
-  key(slot, k);
+bool readKey(const char* k, Stored& s) {
   Preferences p;
   p.begin(NVS_NS, true);
   const bool ok = p.getBytesLength(k) == sizeof(Stored) &&
@@ -426,6 +429,20 @@ bool readSlot(uint8_t slot, Stored& s) {
   p.end();
   if (ok) s.name[Motifs::MOTIF_NAME_LEN - 1] = '\0';
   return ok;
+}
+
+bool readSlot(uint8_t slot, Stored& s) {
+  char k[6];
+  key(slot, k);
+  return readKey(k, s);
+}
+
+bool writeKey(const char* k, const Stored& s) {
+  Preferences p;
+  p.begin(NVS_NS, false);
+  const size_t written = p.putBytes(k, &s, sizeof(s));
+  p.end();
+  return written == sizeof(s);
 }
 
 }  // namespace
@@ -441,12 +458,31 @@ void begin() {
       memcpy(s_names[i], s.name, MOTIF_NAME_LEN);
     }
   }
+  s_edited = 0;
+  for (uint8_t i = 0; i < ART_COUNT; i++) {
+    char k[6];
+    bkey(i, k);
+    if (readKey(k, s)) {
+      s_edited |= (1u << i);
+      memcpy(s_bnames[i], s.name, MOTIF_NAME_LEN);
+    }
+  }
   Preferences p;
   p.begin(NVS_NS, true);
   s_hidden = p.getUInt(NVS_HIDDEN, 0) & ((1ull << BUILTIN_ALL) - 1);
   p.end();
-  DEBUG_LOG("MOTIF", "%u built-in (%u deleted), %u own motifs", BUILTIN_ALL, hiddenCount(), userCount());
+  DEBUG_LOG("MOTIF", "%u built-in (%u edited, %u deleted), %u own motifs",
+            BUILTIN_ALL, editedCount(), hiddenCount(), userCount());
 }
+
+uint8_t editedCount() {
+  uint8_t n = 0;
+  for (uint8_t i = 0; i < ART_COUNT; i++) if (s_edited & (1u << i)) n++;
+  return n;
+}
+
+bool isEdited(uint16_t id)   { return id < ART_COUNT && (s_edited & (1u << id)); }
+bool isEditable(uint16_t id) { return exists(id) && id != PF_ID; }
 
 uint8_t builtinCount() { return BUILTIN_ALL; }
 
@@ -471,7 +507,15 @@ bool exists(uint16_t id) {
 }
 
 bool render(uint16_t id, Frame& f, const struct tm* local) {
+  static Stored s;
   if (id < ART_COUNT) {
+    char k[6];
+    bkey(id, k);
+    if ((s_edited & (1u << id)) && readKey(k, s)) {  // edited in the web editor
+      memcpy(f.px, s.px, CURTAIN_PIXELS);
+      for (int i = 0; i < CURTAIN_PIXELS; i++) if (!Draw::validColor(f.px[i])) f.px[i] = PX_OFF;
+      return true;
+    }
     for (int y = 0; y < CURTAIN_H; y++) {
       const char* row = BUILTIN[id].rows[y];
       for (int x = 0; x < CURTAIN_W; x++) f.px[y * CURTAIN_W + x] = charColor(row[x]);
@@ -480,7 +524,6 @@ bool render(uint16_t id, Frame& f, const struct tm* local) {
   }
   if (id == PF_ID) { drawPf(f, local); return true; }
   const int slot = slotOf(id);
-  static Stored s;
   if (slot < 0 || !(s_used & (1u << slot)) || !readSlot(slot, s)) { f.clear(); return false; }
   memcpy(f.px, s.px, CURTAIN_PIXELS);
   for (int i = 0; i < CURTAIN_PIXELS; i++) if (!Draw::validColor(f.px[i])) f.px[i] = PX_OFF;
@@ -488,7 +531,11 @@ bool render(uint16_t id, Frame& f, const struct tm* local) {
 }
 
 bool name(uint16_t id, uint8_t lang, char* out, size_t cap) {
-  if (id < ART_COUNT) { snprintf(out, cap, "%s", lang == LANG_EN ? BUILTIN[id].en : BUILTIN[id].cs); return true; }
+  if (id < ART_COUNT) {
+    const bool own = (s_edited & (1u << id)) && s_bnames[id][0];   // renamed in the editor
+    snprintf(out, cap, "%s", own ? s_bnames[id] : lang == LANG_EN ? BUILTIN[id].en : BUILTIN[id].cs);
+    return true;
+  }
   if (id == PF_ID)    { snprintf(out, cap, "PF"); return true; }
   const int slot = slotOf(id);
   if (slot < 0 || !(s_used & (1u << slot))) return false;
@@ -497,16 +544,25 @@ bool name(uint16_t id, uint8_t lang, char* out, size_t cap) {
 }
 
 int save(int id, const char* nm, const Frame& f) {
-  int slot = id >= 0 ? slotOf(id) : -1;
-  if (id >= 0 && slot < 0) return -2;               // built-in cannot be overwritten
-  if (slot < 0) {
+  // Built-in motif edited in place: own NVS key, the firmware art stays as the original
+  const bool builtin = id >= 0 && id < BUILTIN_ALL;
+  if (builtin && !isEditable(id)) return -3;        // PF (drawn in code) or deleted
+  int slot = (id >= 0 && !builtin) ? slotOf(id) : -1;
+  if (id >= 0 && !builtin && slot < 0) return -3;   // no such motif
+  if (!builtin && slot < 0) {
     for (uint8_t i = 0; i < USER_MAX; i++) if (!(s_used & (1u << i))) { slot = i; break; }
     if (slot < 0) return -1;                          // full
   }
   static Stored s;
   memset(&s, 0, sizeof(s));
   s.ver = STORED_VER;
-  snprintf(s.name, sizeof(s.name), "%s", (nm && nm[0]) ? nm : "Motiv");
+  if (builtin) {
+    // The original name (either language) is not stored, so it stays translated
+    const bool original = !nm || !nm[0] || !strcmp(nm, BUILTIN[id].cs) || !strcmp(nm, BUILTIN[id].en);
+    snprintf(s.name, sizeof(s.name), "%s", original ? "" : nm);
+  } else {
+    snprintf(s.name, sizeof(s.name), "%s", (nm && nm[0]) ? nm : "Motiv");
+  }
   // Do not cut a UTF-8 character in half at the end of the name
   size_t n = strlen(s.name);
   while (n && (s.name[n - 1] & 0xC0) == 0x80) n--;
@@ -518,14 +574,17 @@ int save(int id, const char* nm, const Frame& f) {
   for (int i = 0; i < CURTAIN_PIXELS; i++) s.px[i] = Draw::validColor(f.px[i]) ? f.px[i] : PX_OFF;
 
   char k[6];
-  key(slot, k);
-  Preferences p;
-  p.begin(NVS_NS, false);
-  const size_t written = p.putBytes(k, &s, sizeof(s));
-  p.end();
-  if (written != sizeof(s)) {
-    DEBUG_LOG("MOTIF", "Save to slot %d failed (flash full?)", slot);
+  if (builtin) bkey(id, k); else key(slot, k);
+  if (!writeKey(k, s)) {
+    DEBUG_LOG("MOTIF", "Save as %s failed (flash full?)", k);
     return -2;
+  }
+  if (builtin) {
+    s_edited |= (1u << id);
+    memcpy(s_bnames[id], s.name, MOTIF_NAME_LEN);
+    s_version++;
+    DEBUG_LOG("MOTIF", "Built-in %u (%s) edited", id, BUILTIN[id].en);
+    return id;
   }
   s_used |= (1u << slot);
   memcpy(s_names[slot], s.name, MOTIF_NAME_LEN);
@@ -573,6 +632,21 @@ uint16_t next(uint16_t id) {
   return 0;
 }
 
+bool resetBuiltin(uint16_t id) {
+  if (!isEdited(id)) return false;
+  char k[6];
+  bkey(id, k);
+  Preferences p;
+  p.begin(NVS_NS, false);
+  p.remove(k);
+  p.end();
+  s_edited &= ~(1u << id);
+  s_bnames[id][0] = '\0';
+  s_version++;
+  DEBUG_LOG("MOTIF", "Built-in %u (%s) back to the original", id, BUILTIN[id].en);
+  return true;
+}
+
 uint8_t restoreBuiltin() {
   const uint8_t n = hiddenCount();
   if (!n) return 0;
@@ -594,6 +668,8 @@ void listJson(JsonObject o, uint8_t lang) {
     m["id"] = i;
     name(i, lang, nm, sizeof(nm));
     m["name"] = (const char*)nm;                    // copied (pointer to a local buffer)
+    if (i == PF_ID)  m["fixed"]  = true;           // drawn in code, cannot be edited
+    if (isEdited(i)) m["edited"] = true;
   }
   JsonArray u = o["user"].to<JsonArray>();
   for (uint8_t i = 0; i < USER_MAX; i++) {

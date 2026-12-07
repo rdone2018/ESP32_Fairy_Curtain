@@ -411,11 +411,14 @@ function drawPx(cv,px){const g=cv.getContext('2d'),d=cv.width/20;g.clearRect(0,0
  for(let i=0;i<400;i++){const c=px[i];g.fillStyle=pxCss(c);g.beginPath();g.arc((i%20+.5)*d,(Math.floor(i/20)+.5)*d,d*(c==254?.18:.4),0,7);g.fill()}}
 async function thumb(id){if(!TH[id]){const m=await api('/api/motif?id='+id);TH[id]=hexToPx(m.px)}return TH[id]}
 function tile(m,user){const d=document.createElement('div');d.className='mt'+(MOT.chosen==m.id?' on':'');d.dataset.id=m.id;
- const nm=String(m.name).replace(/</g,'&lt;');
- d.innerHTML=`<canvas width="100" height="100"></canvas><div>${nm}</div><div class="mb"><button data-a="show">${L('Zobrazit','Show')}</button><button data-a="edit">${user?L('Upravit','Edit'):L('Upravit kopii','Edit a copy')}</button><button data-a="del">${L('Smazat','Delete')}</button></div>`;
+ const nm=String(m.name).replace(/</g,'&lt;'),own=user||!m.fixed;   // fixed = "PF <year>", drawn in code
+ d.innerHTML=`<canvas width="100" height="100"></canvas><div>${nm}${m.edited?` <span class="mut" title="${L('upraveno','edited')}">✎</span>`:''}</div><div class="mb"><button data-a="show">${L('Zobrazit','Show')}</button><button data-a="edit">${own?L('Upravit','Edit'):L('Upravit kopii','Edit a copy')}</button>${m.edited?`<button data-a="orig" title="${L('Vrátit původní obrázek','Back to the original picture')}">${L('Originál','Original')}</button>`:''}<button data-a="del">${L('Smazat','Delete')}</button></div>`;
+ if(m.edited)d.querySelector('[data-a=orig]').onclick=async()=>{if(!confirm(L('Vrátit motivu ','Put back the original picture of ')+m.name+L(' původní obrázek? Úpravy se ztratí.','? The edits are lost.')))return;
+  try{await api('/api/motif/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})});toast(L('Vráceno','Restored'))}catch(e){toast(L('Chyba: ','Error: ')+e.message);return}
+  delete TH[m.id];if(ed.id==m.id){ed.px=(await thumb(m.id)).slice();edDraw()}motifsLoad()};
  d.querySelector('[data-a=show]').onclick=async()=>{await post('/api/motif/show',{id:m.id});MOT.chosen=m.id;$$('.mt').forEach(t=>t.classList.toggle('on',t.dataset.id==m.id));status()};
- d.querySelector('[data-a=edit]').onclick=async()=>{const px=await thumb(m.id);ed.px=px.slice();ed.id=user?m.id:null;
-  $('#ename').value=user?m.name:m.name+L(' (kopie)',' (copy)');edDraw();edInfo();$('#ecv').scrollIntoView({behavior:'smooth'})};
+ d.querySelector('[data-a=edit]').onclick=async()=>{const px=await thumb(m.id);ed.px=px.slice();ed.id=own?m.id:null;
+  $('#ename').value=own?m.name:m.name+L(' (kopie)',' (copy)');edDraw();edInfo();$('#ecv').scrollIntoView({behavior:'smooth'})};
  d.querySelector('[data-a=del]').onclick=async()=>{if(!confirm(L('Smazat motiv ','Delete the motif ')+m.name+'?'+(user?'':
    L(' Z knihovny jde kdykoli obnovit.',' It can be restored to the library any time.'))))return;
   try{await api('/api/motif/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})});toast(L('Smazáno','Deleted'))}
@@ -433,7 +436,8 @@ async function motifsLoad(){try{MOT=await api('/api/motifs')}catch(e){return}
 const ed={px:new Array(400).fill(254),id:null,col:255,tool:'pen',down:false,t:0};
 function edDraw(){drawPx($('#ecv'),ed.px);const g=$('#ecv').getContext('2d'),d=20;g.strokeStyle='rgba(255,255,255,.06)';
  for(let i=1;i<20;i++){g.beginPath();g.moveTo(i*d,0);g.lineTo(i*d,400);g.moveTo(0,i*d);g.lineTo(400,i*d);g.stroke()}}
-function edInfo(){$('#einfo').textContent=ed.id!=null?L('Upravujete uložený motiv – Uložit ho přepíše.','Editing a saved motif – Save overwrites it.'):L('Nový motiv – Uložit ho přidá do Mých motivů.','New motif – Save adds it to My motifs.')}
+function edInfo(){$('#einfo').textContent=ed.id!=null&&ed.id<100?L('Upravujete motiv z vánoční knihovny – Uložit ho přepíše (původní obrázek vrátí tlačítko Originál).','Editing a Christmas library motif – Save overwrites it (the Original button puts the original back).'):
+ ed.id!=null?L('Upravujete uložený motiv – Uložit ho přepíše.','Editing a saved motif – Save overwrites it.'):L('Nový motiv – Uložit ho přidá do Mých motivů.','New motif – Save adds it to My motifs.')}
 function edPal(){const p=$('#epal'),cs=[[254,L('zhasnuto','off')]].concat(COLS.map(([v,n])=>[v,L(n,EN[n]||n)]));
  p.innerHTML=cs.map(([v,n])=>`<b data-c="${v}" title="${n}" style="background:${v==254?'repeating-linear-gradient(45deg,#1d1f23 0 4px,#3a3d44 4px 8px)':pxCss(v)}"></b>`).join('')+`<b data-c="hue" title="${L('vlastní','custom')}" id="ehueb"></b>`;
  $$('#epal b').forEach(b=>b.onclick=()=>{ed.col=b.dataset.c=='hue'?+$('#ehue').value:+b.dataset.c;edPalOn()});edPalOn()}
@@ -462,7 +466,9 @@ async function edSave(asNew){const name=$('#ename').value.trim();if(!name){toast
  const b={name,px:pxToHex(ed.px)};if(!asNew&&ed.id!=null)b.id=ed.id;
  try{const r=await api('/api/motif/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
   ed.id=r.id;TH[r.id]=ed.px.slice();edInfo();toast(L('Uloženo','Saved'));motifsLoad()}
- catch(e){toast(String(e.message).includes('full')?L('Paměť je plná, nejdřív nějaký motiv smažte','Memory full, delete a motif first'):L('Chyba: ','Error: ')+e.message)}}
+ catch(e){const t=String(e.message);toast(t.includes('full')?L('Paměť je plná, nejdřív nějaký motiv smažte','Memory full, delete a motif first'):
+  t.includes('flash')?L('Paměť je plná, smažte vlastní motiv nebo vraťte nějaký originál','Memory full, delete an own motif or put back an original'):
+  t.includes('not editable')?L('Tento motiv nejde přepsat – uložte ho jako nový','This motif cannot be overwritten – save it as new'):L('Chyba: ','Error: ')+t)}}
 edPal();edDraw();edInfo();
 tab(location.hash.slice(1)||'stav');load().then(status);setInterval(status,2000);
 </script></body></html>)HTML";
