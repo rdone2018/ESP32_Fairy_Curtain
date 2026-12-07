@@ -19,6 +19,8 @@
  *   POST /api/motif/preview      {px} -> editor picture on the curtain for 60 s
  *   POST /api/curtain/reconnect  close the Bluetooth link and connect again
  *   POST /api/curtain/forget     forget the remembered curtain (take the first one found)
+ *   POST /api/curtain/scan       look for curtains now (link stays up), list in status "seen"
+ *   POST /api/curtain/select     {addr} – switch to that curtain (remembered) and connect
  *   GET  /api/export       settings as a downloadable file
  *   POST /api/import       settings from such a file
  *   POST /api/reboot       restart

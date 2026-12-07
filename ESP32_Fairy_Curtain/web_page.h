@@ -43,6 +43,8 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}.kv b{font-weight:500;color:var(--mut)}
 .list div{padding:8px 0;border-top:1px solid var(--ln);cursor:pointer}.list div:first-child{border-top:0}
+#seen div{display:flex;align-items:center;gap:10px;cursor:default}#seen div>span:first-child{flex:1}#seen .btn{padding:6px 12px}
+.tag{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--ac);color:#fff}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:9px;opacity:0;transition:.3s;pointer-events:none}
 #toast.on{opacity:1}.mut{color:var(--mut);font-size:13px}
 .seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{border:1px solid var(--ln);background:var(--bg);color:var(--tx);padding:6px 12px;border-radius:8px;cursor:pointer;font:inherit}
@@ -77,10 +79,13 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
  <div class="card"><h2>Bluetooth spojení</h2><div class="kv" id="cst"></div>
   <div class="btns"><button class="btn" onclick="post('/api/curtain/test')">Testovací obrázek</button><button class="btn sec" onclick="post('/api/curtain/reconnect')">Znovu připojit</button>
   <button class="btn bad" onclick="if(confirm(L('Zapomenout tento závěs? Připojí se první nalezený.','Forget this curtain? The first one found will be used.')))post('/api/curtain/forget')">Zapomenout závěs</button></div></div>
+ <div class="card"><h2>Nalezené závěsy</h2>
+  <p class="mut">Je-li v dosahu více závěsů, vyber ten, který se má ovládat. Volba se zapamatuje.</p>
+  <div class="list" id="seen"></div><p class="mut" id="seenAge"></p>
+  <div class="btns"><button class="btn sec" id="scanBtn" onclick="curtainScan()">Hledat závěsy</button></div></div>
  <div class="card"><h2>Závěs</h2>
   <div class="row"><label>Ovládat závěs<small>vypnuto = Bluetooth se uvolní pro aplikaci Hello Fairy</small></label><input type="checkbox" data-k="fairyOn"></div>
   <div class="row"><label>Adresa závěsu<small>prázdné = první nalezený „Hello Fairy“, pak se zapamatuje</small></label><input type="text" maxlength="17" placeholder="be:29:75:01:12:4d" data-k="fairyMac"></div>
-  <div class="list" id="seen"></div>
   <div class="row"><label>Znovu poslat obrázek<small>minuty, 0 = nikdy; vrátí obrázek po přepnutí ovladačem</small></label><input type="number" min="0" max="1440" data-k="fairyRefresh"></div>
  </div>
  <div class="card"><h2>Montáž</h2>
@@ -263,7 +268,8 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Nahrát':'Upload','Restart a obnovení':'Restart and reset','Restartovat':'Restart','Tovární nastavení':'Factory reset','Uložit nastavení':'Save settings','Vymyslel a vytvořil':'Designed and made by',
 'Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',
 'Střední Evropa (Praha)':'Central Europe (Prague)',
-'Na závěsu':'On the curtain','Závěs':'Curtain','Bluetooth spojení':'Bluetooth link','Testovací obrázek':'Test picture','Znovu připojit':'Reconnect','Zapomenout závěs':'Forget the curtain',
+'Na závěsu':'On the curtain','Závěs':'Curtain','Bluetooth spojení':'Bluetooth link','Nalezené závěsy':'Curtains found','Hledat závěsy':'Search for curtains',
+'Je-li v dosahu více závěsů, vyber ten, který se má ovládat. Volba se zapamatuje.':'With more curtains in range, choose the one to control. The choice is remembered.','Testovací obrázek':'Test picture','Znovu připojit':'Reconnect','Zapomenout závěs':'Forget the curtain',
 'Ovládat závěs':'Control the curtain','vypnuto = Bluetooth se uvolní pro aplikaci Hello Fairy':'off = Bluetooth is free for the Hello Fairy app','Adresa závěsu':'Curtain address',
 'prázdné = první nalezený „Hello Fairy“, pak se zapamatuje':'empty = the first "Hello Fairy" found, then remembered','Znovu poslat obrázek':'Send the picture again',
 'minuty, 0 = nikdy; vrátí obrázek po přepnutí ovladačem':'minutes, 0 = never; brings the picture back after the IR remote was used','Montáž':'Mounting',
@@ -304,7 +310,18 @@ const CERR={notFound:['závěs nenalezen – je zapnutý? není připojený tele
 const pxCss=c=>c==255?'#fff':c==254?'#1d1f23':`hsl(${c*2},100%,55%)`;
 function preview(hex){const cv=$('#pv'),g=cv.getContext('2d'),n=20,d=cv.width/n;g.clearRect(0,0,cv.width,cv.height);
  for(let i=0;i<400;i++){const c=hex?parseInt(hex.substr(i*2,2),16):254;g.fillStyle=pxCss(c);g.beginPath();g.arc((i%n+.5)*d,(Math.floor(i/n)+.5)*d,d*.36,0,7);g.fill()}}
-function chooseCurtain(a){$('[data-k=fairyMac]').value=a;toast(L('Vybráno – nezapomeň Uložit','Selected – do not forget to Save'))}
+// One click: remember the curtain and connect to it (no Save needed)
+async function chooseCurtain(a){try{await api('/api/curtain/select',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({addr:a})});
+ cfg.fairyMac=a;$('[data-k=fairyMac]').value=a;cfg.fairyOn=true;$('[data-k=fairyOn]').checked=true;toast(L('Přepínám na závěs ','Switching to curtain ')+a);status()}catch(e){toast(L('Chyba: ','Error: ')+e.message)}}
+async function curtainScan(){await post('/api/curtain/scan');setTimeout(status,300)}
+function seenDraw(c){const on=['ready','sending'].includes(c.state),sel=(cfg.fairyMac||'').toLowerCase(),esc=t=>String(t||'?').replace(/[<&"']/g,'');
+ const l=c.seen||[];$('#seen').innerHTML=l.length?l.map(d=>{const a=d.addr.toLowerCase(),cur=on&&a==(c.addr||'').toLowerCase();
+  return `<div><span>${esc(d.name)} <span class="mut">${esc(d.addr)} · ${d.rssi} dBm</span></span>`+(cur?`<span class="tag">${L('připojeno','connected')}</span>`:
+  `<button class="btn${a==sel?' sec':''}" onclick="chooseCurtain('${esc(d.addr)}')">${a==sel?L('Připojit','Connect'):L('Přepnout','Switch')}</button>`)+'</div>'}).join('')
+  :`<div class="mut">${L('zatím žádný závěs nenalezen','no curtain found yet')}</div>`;
+ $('#seenAge').textContent=c.scanning?L('hledám…','searching…'):(c.scanAgo!==undefined?L('hledáno před ','searched ')+fmtAgo(c.scanAgo)+(lang=='en'?' ago':''):'');
+ $('#scanBtn').disabled=!!c.scanning||c.state=='scanning'||c.state=='connecting'}
+function fmtAgo(s){return s<60?s+' s':s<3600?Math.floor(s/60)+' min':Math.floor(s/3600)+' h'}
 const SRC=['ČHMÚ','ČHMÚ','RainViewer'];
 function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e.t);e.t=setTimeout(()=>e.classList.remove('on'),ms||2200)}
 async function api(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(await r.text()||r.status);const t=await r.text();try{return JSON.parse(t)}catch(e){return t}}
@@ -356,7 +373,7 @@ async function status(){try{const s=await api('/api/status');
   ['MTU',c.mtu||'–'],[L('Obrázky','Pictures'),`${c.uploads||0} ${L('odesláno','sent')}`+(c.uploadFails?`, ${c.uploadFails} ${L('přerušeno','interrupted')}`:'')+(c.lastUploadAgo!==undefined?` · ${L('poslední před','last')} ${c.lastUploadAgo} s (${(c.lastUploadMs/1000).toFixed(1)} s)`:'')],
   [L('Napájení','Power'),(c.power?L('zapnuto','on'):L('vypnuto','off'))+` · ${L('jas','brightness')} ${c.bright} %`],
   [L('Poslední chyba','Last error'),er?`${L(er[0],er[1])} (${L('před','')} ${c.errorAgo} s${lang=='en'?' ago':''})`:'–']]);
- $('#seen').innerHTML=(c.seen||[]).map(d=>`<div onclick="chooseCurtain('${d.addr}')">${(d.name||'?').replace(/</g,'&lt;')} <span class="mut">${d.addr} · ${d.rssi} dBm</span></div>`).join('');
+ seenDraw(c);
  const w=s.wifi;kv($('#wst'),[[L('Stav','State'),w.connected?L('připojeno','connected'):(w.ap?L('vlastní síť ','own network ')+w.apSsid:L('připojuji…','connecting…'))],[L('Síť','Network'),w.ssid||'–'],[L('Adresa','Address'),w.connected?`${w.ip} (${cfg.hostname||''}.local)`:'–'],[L('Signál','Signal'),w.connected?w.rssi+' dBm':'–']]);
  $$('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m==s.mode));radarLock(r.noPsram)}catch(e){$('#sub').textContent=L('zařízení neodpovídá','the device does not answer')}}
 // Without PSRAM there is no radar: grey out everything that would choose it.

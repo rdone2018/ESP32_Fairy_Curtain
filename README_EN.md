@@ -63,6 +63,7 @@ Bluetooth takes part of the internal RAM, so the radar needs PSRAM. The classic 
    red → violet. If the picture is rotated or mirrored, fix it in the **Mounting** section.
 
 The first curtain found with the name "Hello Fairy-…" is remembered (the address can be changed or forgotten).
+With more curtains in range, the **Curtain → Curtains found** card lists them all (**Search for curtains** scans again without dropping the link) and **Switch** moves the control to another curtain with one click. In the Serial Monitor: `s` scans, `n` switches to the next curtain.
 The curtain accepts only one Bluetooth connection: to use the app, turn off
 **Control the curtain** and the ESP32 releases the connection.
 

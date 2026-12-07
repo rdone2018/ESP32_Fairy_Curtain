@@ -19,6 +19,8 @@ void printHelp() {
   DEBUG_PRINTLN(F(" r       download radar now"));
   DEBUG_PRINTLN(F(" t       test picture on the curtain (15 s)"));
   DEBUG_PRINTLN(F(" c       reconnect the curtain (Bluetooth)"));
+  DEBUG_PRINTLN(F(" s       scan for curtains (list in the log)"));
+  DEBUG_PRINTLN(F(" n       switch to the next curtain found"));
   DEBUG_PRINTLN(F(" i       system info"));
   DEBUG_PRINTLN(F(" h       this help"));
   DEBUG_PRINTLN(F("------------------------------------------"));
@@ -42,6 +44,8 @@ bool handleModeKey(char c) {
     case 'r': Station::refreshRadar(); return true;
     case 't': Station::showTest();     return true;
     case 'c': FairyBle::reconnect();   return true;
+    case 's': FairyBle::scan();        return true;
+    case 'n': FairyBle::switchNext();  return true;
   }
   return false;
 }

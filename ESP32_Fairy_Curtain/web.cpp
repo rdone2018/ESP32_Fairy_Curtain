@@ -353,6 +353,18 @@ void handleCurtainForget() {
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 
+void handleCurtainScan() {
+  FairyBle::scan();
+  s_srv.send(200, "application/json", "{\"ok\":true}");
+}
+
+void handleCurtainSelect() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  if (!FairyBle::switchTo(doc["addr"] | "")) { sendError("invalid address"); return; }
+  s_srv.send(200, "application/json", "{\"ok\":true}");
+}
+
 void handleExport() {
   JsonDocument doc;
   doc["device"]  = FW_NAME;
@@ -449,6 +461,8 @@ void begin() {
   s_srv.on("/api/motif/preview",     HTTP_POST, handleMotifPreview);
   s_srv.on("/api/curtain/reconnect", HTTP_POST, handleCurtainReconnect);
   s_srv.on("/api/curtain/forget",    HTTP_POST, handleCurtainForget);
+  s_srv.on("/api/curtain/scan",      HTTP_POST, handleCurtainScan);
+  s_srv.on("/api/curtain/select",    HTTP_POST, handleCurtainSelect);
   s_srv.on("/api/export",      HTTP_GET,  handleExport);
   s_srv.on("/api/import",      HTTP_POST, handleImport);
   s_srv.on("/api/reboot",      HTTP_POST, handleReboot);

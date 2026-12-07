@@ -56,6 +56,18 @@ namespace FairyBle {
   /// Forget the remembered curtain address (next scan takes the first one).
   void forget();
 
+  /// Look for curtains now. While connected the link stays up; the list
+  /// (statusJson "seen") then also contains the connected curtain first.
+  void scan();
+
+  /// Switch to another curtain ("aa:bb:cc:dd:ee:ff"): remember it, close the
+  /// link and connect to it. false = not a valid address.
+  bool switchTo(const char* addr);
+
+  /// Switch to the next curtain of the last scan (Serial console).
+  /// false = no other curtain seen.
+  bool switchNext();
+
   State       state();
   const char* stateName(State s);
   bool        connected();

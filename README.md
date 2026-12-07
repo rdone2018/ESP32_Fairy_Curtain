@@ -63,6 +63,7 @@ Bluetooth zabere část vnitřní RAM, a radar proto potřebuje PSRAM. Klasické
    červená → fialová. Když je obrázek otočený nebo zrcadlený, opravte to v části **Montáž**.
 
 První nalezený závěs s názvem „Hello Fairy-…“ se zapamatuje (adresa jde změnit nebo zapomenout).
+Je-li v dosahu více závěsů, karta **Závěs → Nalezené závěsy** je všechny vypíše (**Hledat závěsy** hledá znovu bez přerušení spojení) a tlačítko **Přepnout** převede ovládání na jiný závěs jedním klikem. V Serial Monitoru: `s` hledá, `n` přepne na další závěs.
 Závěs přijme jen jedno Bluetooth spojení: když chcete použít aplikaci, vypněte
 **Ovládat závěs** – ESP32 spojení uvolní.
 

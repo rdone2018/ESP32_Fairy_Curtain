@@ -93,6 +93,7 @@ struct Info {
   Seen     seen[SEEN_MAX];
   uint8_t  seenCount = 0;
   uint32_t lastScanMs = 0;
+  bool     scanning = false;       // a scan runs (also while connected)
 };
 
 SemaphoreHandle_t s_mx = nullptr;
@@ -100,6 +101,7 @@ Wanted            s_want;
 Info              s_info;
 volatile bool     s_reconnectReq = false;
 volatile bool     s_forgetReq    = false;
+volatile bool     s_scanReq      = false;
 
 void lock()   { xSemaphoreTake(s_mx, portMAX_DELAY); }
 void unlock() { xSemaphoreGive(s_mx); }
@@ -281,10 +283,15 @@ bool startsWith(const std::string& s, const char* prefix) {
   return s.compare(0, strlen(prefix), prefix) == 0;
 }
 
-// Scan, pick the curtain, connect, check MTU, subscribe, read the info.
-bool openLink(const Settings::Values& cfg) {
-  // --- Scan ---
-  setState(State::Scanning);
+// Scan for curtains and publish the list for the web page (and switching).
+// Returns the curtain to connect to: the remembered one, or the strongest when
+// nothing is remembered; nullptr = not found. Valid until the next scan.
+// While connected (linked = true) the own curtain does not advertise – it is
+// put at the top of the list, so the list always shows every curtain.
+const NimBLEAdvertisedDevice* scanCurtains(const Settings::Values& cfg, bool linked) {
+  lock();
+  s_info.scanning = true;
+  unlock();
   NimBLEScan* scan = NimBLEDevice::getScan();
   scan->setActiveScan(true);                     // the name may be in the scan response
   scan->setInterval(100);
@@ -294,6 +301,15 @@ bool openLink(const Settings::Values& cfg) {
   const NimBLEAdvertisedDevice* target = nullptr;
   Seen seen[SEEN_MAX];
   uint8_t seenCount = 0;
+  if (linked) {
+    lock();
+    snprintf(seen[0].addr, sizeof(seen[0].addr), "%s", s_info.addr);
+    snprintf(seen[0].name, sizeof(seen[0].name), "%s", s_info.name);
+    seen[0].rssi = s_info.rssi;
+    unlock();
+    if (s_client && s_client->isConnected()) seen[0].rssi = s_client->getRssi();
+    seenCount = 1;
+  }
   for (int i = 0; i < res.getCount(); i++) {
     const NimBLEAdvertisedDevice* d = res.getDevice(i);
     if (!d) continue;
@@ -302,6 +318,7 @@ bool openLink(const Settings::Values& cfg) {
     const bool byName = startsWith(name, FAIRY_NAME_PREFIX);
     const bool byAddr = cfg.fairyMac[0] && strcasecmp(addr.c_str(), cfg.fairyMac) == 0;
     if (!byName && !byAddr) continue;
+    if (linked && strcasecmp(addr.c_str(), seen[0].addr) == 0) continue;
     if (seenCount < SEEN_MAX) {
       snprintf(seen[seenCount].addr, sizeof(seen[0].addr), "%s", addr.c_str());
       snprintf(seen[seenCount].name, sizeof(seen[0].name), "%s", name.c_str());
@@ -318,8 +335,20 @@ bool openLink(const Settings::Values& cfg) {
   memcpy(s_info.seen, seen, sizeof(seen));
   s_info.seenCount  = seenCount;
   s_info.lastScanMs = millis();
+  s_info.scanning   = false;
   unlock();
   DEBUG_LOG("BLE", "Scan: %u curtain(s) seen", seenCount);
+  for (uint8_t k = 0; k < seenCount; k++)
+    DEBUG_LOG("BLE", "  %u) %s \"%s\" %d dBm%s", k + 1, seen[k].addr, seen[k].name, seen[k].rssi,
+              linked && k == 0 ? "  (connected)" : "");
+  return linked ? nullptr : target;
+}
+
+// Scan, pick the curtain, connect, check MTU, subscribe, read the info.
+bool openLink(const Settings::Values& cfg) {
+  // --- Scan ---
+  setState(State::Scanning);
+  const NimBLEAdvertisedDevice* target = scanCurtains(cfg, false);
 
   if (!target) {
     DEBUG_LOG("BLE", "Curtain %s not found (switched off? phone app connected?)",
@@ -558,6 +587,11 @@ void task(void*) {
 
     // --- (Re)connect ---
     if (!linkUp) {
+      if (s_scanReq) {                       // not connected: the next attempt scans anyway
+        s_scanReq = false;
+        backoff = 0;
+        nextTryMs = millis();
+      }
       if ((int32_t)(millis() - nextTryMs) < 0) { setState(State::Backoff); vTaskDelay(pdMS_TO_TICKS(200)); continue; }
       if (openLink(cfg)) {
         linkUp = true;
@@ -574,6 +608,14 @@ void task(void*) {
     // --- Connected ---
     drain();
     if (s_disconnected || !s_client->isConnected()) { setError("disconnected"); dropLink("disconnected"); continue; }
+
+    // Look for other curtains without dropping the link (list for switching)
+    if (s_scanReq) {
+      s_scanReq = false;
+      DEBUG_LOG("BLE", "Scanning for curtains (link stays up)");
+      scanCurtains(cfg, true);
+      continue;
+    }
 
     bool ok = true;
     if (shownPower != (w.power ? 1 : 0)) {
@@ -656,6 +698,45 @@ void power(bool on) {
 
 void reconnect() { s_reconnectReq = true; }
 void forget()    { s_forgetReq = true; }
+void scan()      { s_scanReq = true; }
+
+static bool validAddr(const char* a) {
+  if (!a || strlen(a) != 17) return false;
+  for (int i = 0; i < 17; i++) {
+    const char c = a[i];
+    if (i % 3 == 2) { if (c != ':') return false; }
+    else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+  }
+  return true;
+}
+
+bool switchTo(const char* addr) {
+  if (!validAddr(addr)) return false;
+  Settings::Values v = Settings::get();
+  snprintf(v.fairyMac, sizeof(v.fairyMac), "%s", addr);
+  for (char* p = v.fairyMac; *p; p++) if (*p >= 'A' && *p <= 'F') *p = *p - 'A' + 'a';
+  if (!v.fairyEnabled) v.fairyEnabled = true;    // switching means: control it
+  Settings::set(v);
+  DEBUG_LOG("BLE", "Switching to curtain %s", v.fairyMac);
+  s_reconnectReq = true;
+  return true;
+}
+
+bool switchNext() {
+  lock();
+  const Info i = s_info;
+  unlock();
+  const char* current = i.addr[0] ? i.addr : Settings::get().fairyMac;
+  int at = -1;
+  for (uint8_t k = 0; k < i.seenCount; k++)
+    if (strcasecmp(i.seen[k].addr, current) == 0) at = k;
+  for (uint8_t step = 1; step <= i.seenCount; step++) {
+    const uint8_t k = (uint8_t)((at + step + i.seenCount) % i.seenCount);
+    if (strcasecmp(i.seen[k].addr, current) != 0) return switchTo(i.seen[k].addr);
+  }
+  DEBUG_LOG("BLE", "No other curtain seen – scan first (s)");
+  return false;
+}
 
 State state() {
   lock();
@@ -723,6 +804,8 @@ void statusJson(JsonObject o) {
     o["lastUploadAgo"] = (now - i.lastUploadMs) / 1000;
     o["lastUploadMs"]  = i.lastUploadDur;
   }
+  o["scanning"] = i.scanning;
+  if (i.lastScanMs) o["scanAgo"] = (now - i.lastScanMs) / 1000;
   JsonArray seen = o["seen"].to<JsonArray>();
   for (uint8_t k = 0; k < i.seenCount; k++) {
     JsonObject d = seen.add<JsonObject>();
