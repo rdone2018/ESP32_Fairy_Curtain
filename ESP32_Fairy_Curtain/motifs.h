@@ -27,7 +27,8 @@ namespace Motifs {
   /// Read the names of the stored user motifs. Call once in setup().
   void begin();
 
-  uint8_t builtinCount();
+  uint8_t builtinCount();         // all built-in, deleted ones included
+  uint8_t hiddenCount();          // built-in motifs deleted by the user
   uint8_t userCount();
   bool    isUser(uint16_t id);
   bool    exists(uint16_t id);
@@ -44,8 +45,14 @@ namespace Motifs {
   /// error.
   int save(int id, const char* name, const Frame& f);
 
-  /// Delete a user motif (built-in ones cannot be deleted).
+  /// Delete a motif. A user motif is erased; a built-in one stays in the
+  /// firmware but is hidden (remembered in flash, see restoreBuiltin()).
+  /// exists() is then false, so playback and cycling skip it.
+  /// false = no such motif, or it is the last motif left.
   bool remove(uint16_t id);
+
+  /// Bring back all deleted built-in motifs. Returns how many.
+  uint8_t restoreBuiltin();
 
   /// The next existing motif after id (built-in first, then user), wraps.
   uint16_t next(uint16_t id);
@@ -53,7 +60,7 @@ namespace Motifs {
   /// +1 after every save / delete – lets the station redraw an edited motif.
   uint32_t version();
 
-  /// {builtin:[{id,name}], user:[{id,name}], userMax}
+  /// {builtin:[{id,name}] (not deleted), user:[{id,name}], userMax, hidden}
   void listJson(JsonObject out, uint8_t lang);
 
 }  // namespace Motifs

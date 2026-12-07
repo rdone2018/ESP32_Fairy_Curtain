@@ -27,6 +27,8 @@ z projektu [LED_Matrix_Panel](https://github.com/petus/LED_Matrix_Panel).
 **Editor motivů** (záložka Motivy): kreslení prstem nebo myší do mřížky 20 × 20, 9 barev + zhasnuto + vlastní odstín,
 výplň plochy, kapátko, „Ukázat na závěsu“ (60 s) i živý náhled. Uložit jde až 16 vlastních motivů (flash, NVS),
 upravit je nebo smazat. Vánoční motiv se dá vzít jako předloha („Upravit kopii“).
+Z vánoční knihovny jde motiv také smazat: jen se skryje (pixel art zůstává ve firmwaru) a tlačítko
+„Obnovit smazané motivy“ ho vrátí. Poslední zbývající motiv smazat nejde.
 
 Režimy obrazovek (automaticky / střídání / pevná obrazovka), noční režim, směr výhledu pro letadla
 a ostatní nastavení fungují stejně jako u LED_Matrix_Panel.
@@ -127,14 +129,16 @@ Webové API (obrázek = 800 hex znaků, 400 bajtů barev řádek po řádku):
 
 | Metoda | Adresa | Co dělá |
 |--------|--------|---------|
-| GET  | `/api/motifs` | seznam: `builtin`, `user`, `userMax`, `chosen`, `cycle` |
+| GET  | `/api/motifs` | seznam: `builtin` (bez smazaných), `user`, `userMax`, `hidden`, `chosen`, `cycle` |
 | GET  | `/api/motif?id=N` | jeden motiv: `id`, `name`, `user`, `px` |
 | POST | `/api/motif/save` | `{id?, name, px}`; bez `id` nový motiv, vrací `id` |
-| POST | `/api/motif/delete` | `{id}`, jen vlastní motivy |
+| POST | `/api/motif/delete` | `{id}`; vlastní motiv se vymaže, vánoční skryje; ne poslední motiv |
+| POST | `/api/motif/restore` | vrátí všechny smazané vánoční motivy, vrací `restored` |
 | POST | `/api/motif/show` | `{id}`, přepne na obrazovku Motiv |
 | POST | `/api/motif/preview` | `{px}`, obrázek na 60 s (náhled z editoru) |
 
 Id 0 až 14 jsou vánoční motivy (14 = PF s rokem), id 100 až 115 vlastní.
+Smazané vánoční motivy jsou bitová maska pod klíčem `hidden` ve stejném namespace.
 
 ## Protokol
 

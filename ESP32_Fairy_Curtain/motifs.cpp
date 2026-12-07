@@ -9,6 +9,8 @@
  * User motifs: NVS namespace "fcmotifs", key "m<slot>", one blob of
  * sizeof(Stored) bytes per motif (name + 400 colour bytes, row by row).
  * 16 motifs take about 7 kB of the 20 kB NVS partition.
+ * Deleted built-in motifs: key "hidden", one bit per built-in id (the pixel
+ * art stays in the firmware, so they can be restored).
  */
 #include "motifs.h"
 #include "config.h"
@@ -352,9 +354,23 @@ struct Stored {
   uint8_t px[CURTAIN_PIXELS];
 };
 
+constexpr const char* NVS_HIDDEN = "hidden";   // built-in motifs deleted by the user
+
 char     s_names[Motifs::USER_MAX][Motifs::MOTIF_NAME_LEN];
 uint16_t s_used    = 0;           // bit per slot
+uint32_t s_hidden  = 0;           // bit per built-in motif (the firmware keeps them, just not shown)
 uint32_t s_version = 1;
+
+static_assert(BUILTIN_ALL <= 32, "hidden mask holds 32 built-in motifs");
+
+bool saveHidden() {
+  Preferences p;
+  p.begin(NVS_NS, false);
+  const bool ok = p.putUInt(NVS_HIDDEN, s_hidden) == sizeof(uint32_t);
+  p.end();
+  if (!ok) DEBUG_LOG("MOTIF", "Saving the hidden built-in motifs failed (flash full?)");
+  return ok;
+}
 
 void key(uint8_t slot, char* out) { snprintf(out, 6, "m%u", slot); }
 
@@ -425,7 +441,11 @@ void begin() {
       memcpy(s_names[i], s.name, MOTIF_NAME_LEN);
     }
   }
-  DEBUG_LOG("MOTIF", "%u built-in, %u own motifs", BUILTIN_ALL, userCount());
+  Preferences p;
+  p.begin(NVS_NS, true);
+  s_hidden = p.getUInt(NVS_HIDDEN, 0) & ((1ull << BUILTIN_ALL) - 1);
+  p.end();
+  DEBUG_LOG("MOTIF", "%u built-in (%u deleted), %u own motifs", BUILTIN_ALL, hiddenCount(), userCount());
 }
 
 uint8_t builtinCount() { return BUILTIN_ALL; }
@@ -436,10 +456,16 @@ uint8_t userCount() {
   return n;
 }
 
+uint8_t hiddenCount() {
+  uint8_t n = 0;
+  for (uint8_t i = 0; i < BUILTIN_ALL; i++) if (s_hidden & (1u << i)) n++;
+  return n;
+}
+
 bool isUser(uint16_t id) { return slotOf(id) >= 0; }
 
 bool exists(uint16_t id) {
-  if (id < BUILTIN_ALL) return true;
+  if (id < BUILTIN_ALL) return !(s_hidden & (1u << id));
   const int slot = slotOf(id);
   return slot >= 0 && (s_used & (1u << slot));
 }
@@ -509,8 +535,20 @@ int save(int id, const char* nm, const Frame& f) {
 }
 
 bool remove(uint16_t id) {
+  if (!exists(id)) return false;
+  if (BUILTIN_ALL - hiddenCount() + userCount() <= 1) {
+    DEBUG_LOG("MOTIF", "Not deleting %u – it is the last motif", id);
+    return false;
+  }
+  if (id < BUILTIN_ALL) {                           // built-in: only hidden
+    s_hidden |= (1u << id);
+    saveHidden();
+    s_version++;
+    DEBUG_LOG("MOTIF", "Deleted built-in %u (%s)", id, id < ART_COUNT ? BUILTIN[id].en : "PF");
+    return true;
+  }
   const int slot = slotOf(id);
-  if (slot < 0 || !(s_used & (1u << slot))) return false;
+  if (slot < 0) return false;
   char k[6];
   key(slot, k);
   Preferences p;
@@ -535,12 +573,23 @@ uint16_t next(uint16_t id) {
   return 0;
 }
 
+uint8_t restoreBuiltin() {
+  const uint8_t n = hiddenCount();
+  if (!n) return 0;
+  s_hidden = 0;
+  saveHidden();
+  s_version++;
+  DEBUG_LOG("MOTIF", "%u deleted built-in motifs restored", n);
+  return n;
+}
+
 uint32_t version() { return s_version; }
 
 void listJson(JsonObject o, uint8_t lang) {
   char nm[MOTIF_NAME_LEN + 8];
   JsonArray b = o["builtin"].to<JsonArray>();
   for (uint8_t i = 0; i < BUILTIN_ALL; i++) {
+    if (s_hidden & (1u << i)) continue;
     JsonObject m = b.add<JsonObject>();
     m["id"] = i;
     name(i, lang, nm, sizeof(nm));
@@ -554,6 +603,7 @@ void listJson(JsonObject o, uint8_t lang) {
     m["name"] = (const char*)s_names[i];
   }
   o["userMax"] = USER_MAX;
+  o["hidden"]  = hiddenCount();
 }
 
 }  // namespace Motifs

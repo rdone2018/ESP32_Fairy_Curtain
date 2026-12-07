@@ -14,7 +14,8 @@
  *   GET  /api/motifs             motif list {builtin:[{id,name}], user:[…], active, chosen, cycle}
  *   GET  /api/motif?id=N         one motif {id, name, user, px: 800 hex chars}
  *   POST /api/motif/save         {id?, name, px} -> {id}; without id a new user motif
- *   POST /api/motif/delete       {id} (user motifs only)
+ *   POST /api/motif/delete       {id} – user motif erased, built-in one hidden (not the last motif)
+ *   POST /api/motif/restore      bring back all deleted built-in motifs -> {restored}
  *   POST /api/motif/show         {id} -> motif screen with that motif
  *   POST /api/motif/preview      {px} -> editor picture on the curtain for 60 s
  *   POST /api/curtain/reconnect  close the Bluetooth link and connect again

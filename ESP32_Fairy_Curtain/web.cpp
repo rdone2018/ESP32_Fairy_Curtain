@@ -309,11 +309,19 @@ void handleMotifDelete() {
   JsonDocument doc;
   if (!readBody(doc)) return;
   const int id = doc["id"] | -1;
-  if (id < 0 || !Motifs::remove(id)) { sendError("cannot delete"); return; }
-  // Deleted the chosen one -> back to the first built-in motif
+  if (id < 0 || !Motifs::exists(id)) { sendError("unknown motif", 404); return; }
+  if (!Motifs::remove(id)) { sendError("last motif"); return; }
+  // Deleted the chosen one -> the next motif that is left
   Settings::Values v = Settings::get();
-  if (v.motifId == id) { v.motifId = 0; Settings::set(v); }
+  if (v.motifId == id) { v.motifId = Motifs::next(id); Settings::set(v); }
   s_srv.send(200, "application/json", "{\"ok\":true}");
+}
+
+void handleMotifRestore() {
+  JsonDocument doc;
+  doc["ok"]       = true;
+  doc["restored"] = Motifs::restoreBuiltin();
+  sendJson(doc);
 }
 
 void handleMotifShow() {
@@ -457,6 +465,7 @@ void begin() {
   s_srv.on("/api/motif",             HTTP_GET,  handleMotifGet);
   s_srv.on("/api/motif/save",        HTTP_POST, handleMotifSave);
   s_srv.on("/api/motif/delete",      HTTP_POST, handleMotifDelete);
+  s_srv.on("/api/motif/restore",     HTTP_POST, handleMotifRestore);
   s_srv.on("/api/motif/show",        HTTP_POST, handleMotifShow);
   s_srv.on("/api/motif/preview",     HTTP_POST, handleMotifPreview);
   s_srv.on("/api/curtain/reconnect", HTTP_POST, handleCurtainReconnect);

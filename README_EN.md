@@ -27,6 +27,8 @@ the [LED_Matrix_Panel](https://github.com/petus/LED_Matrix_Panel) project.
 **Motif editor** (Motifs tab): draw with finger or mouse on a 20 × 20 grid, 9 colours + off + custom hue,
 flood fill, colour picker, "Show on the curtain" (60 s) and live preview. Up to 16 custom motifs can be saved
 (flash, NVS), edited or deleted. Any Christmas motif can be used as a template ("Edit a copy").
+Christmas motifs can be deleted from the library too: they are only hidden (the pixel art stays in the firmware)
+and "Restore deleted motifs" brings them back. The last remaining motif cannot be deleted.
 
 Screen modes (automatic / rotation / fixed screen), night mode, viewing direction for aircraft
 and the remaining settings work the same as in LED_Matrix_Panel.
@@ -127,14 +129,16 @@ Web API (picture = 800 hex characters, 400 colour bytes row by row):
 
 | Method | Path | What it does |
 |--------|------|--------------|
-| GET  | `/api/motifs` | list: `builtin`, `user`, `userMax`, `chosen`, `cycle` |
+| GET  | `/api/motifs` | list: `builtin` (without deleted ones), `user`, `userMax`, `hidden`, `chosen`, `cycle` |
 | GET  | `/api/motif?id=N` | one motif: `id`, `name`, `user`, `px` |
 | POST | `/api/motif/save` | `{id?, name, px}`; without `id` creates a new motif, returns `id` |
-| POST | `/api/motif/delete` | `{id}`, custom motifs only |
+| POST | `/api/motif/delete` | `{id}`; a custom motif is erased, a Christmas one hidden; not the last motif |
+| POST | `/api/motif/restore` | brings back all deleted Christmas motifs, returns `restored` |
 | POST | `/api/motif/show` | `{id}`, switches to the Motif screen |
 | POST | `/api/motif/preview` | `{px}`, shows the picture for 60 s (editor preview) |
 
 Ids 0 to 14 are Christmas motifs (14 = PF with year), ids 100 to 115 are custom.
+Deleted Christmas motifs are a bit mask under the key `hidden` in the same namespace.
 
 ## Protocol
 

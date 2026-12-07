@@ -300,7 +300,7 @@ void update() {
     s_motif = cfg.motifId;
     s_motifSince = 0;
   }
-  if (!Motifs::exists(s_motif)) s_motif = 0;
+  if (!Motifs::exists(s_motif)) s_motif = Motifs::next(s_motif);   // deleted -> the next one
 
   // What would this picture show? (settings are part of it: colours, mounting)
   uint32_t key = mix(2166136261u, (uint32_t)s_screen);

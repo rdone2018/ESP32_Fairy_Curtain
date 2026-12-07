@@ -40,7 +40,7 @@ input[type=range]{width:150px}input[type=color]{width:56px;height:32px;border:1p
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
 .btn{border:0;background:var(--ac);color:#fff;padding:9px 16px;border-radius:9px;font:inherit;cursor:pointer}
 .btn.sec{background:var(--ln);color:var(--tx)}.btn.bad{background:var(--bad)}
-.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}[hidden]{display:none!important}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}.kv b{font-weight:500;color:var(--mut)}
 .list div{padding:8px 0;border-top:1px solid var(--ln);cursor:pointer}.list div:first-child{border-top:0}
 #seen div{display:flex;align-items:center;gap:10px;cursor:default}#seen div>span:first-child{flex:1}#seen .btn{padding:6px 12px}
@@ -97,7 +97,8 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
 </section>
 
 <section id="s-motivy">
- <div class="card"><h2>Vánoční knihovna</h2><div class="mgrid" id="mlib"></div></div>
+ <div class="card"><h2>Vánoční knihovna</h2><div class="mgrid" id="mlib"></div>
+  <div class="btns" id="mrest" hidden><button class="btn sec" onclick="motifsRestore()">Obnovit smazané motivy</button><span class="mut" id="mhid" style="align-self:center"></span></div></div>
  <div class="card"><h2>Moje motivy <span class="mut" id="mcnt"></span></h2><div class="mgrid" id="muser"></div><p class="mut" id="mnone">Zatím žádné. Nakreslete si vlastní v editoru níže.</p></div>
  <div class="card"><h2>Přehrávání</h2>
   <p class="mut">Motiv ukáže režim <b>Motiv</b> na záložce Stav, nebo střídání obrazovek na záložce Displej.</p>
@@ -282,7 +283,7 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Závěs neumí jas jednotlivých bodů, jen barvu – proto žádné vteřiny ani stíny.':'The curtain has no per-point brightness, only colour – so no seconds and no shading.',
 'sekundy na obrazovku, aspoň 10 – jeden obrázek se nahrává asi 3,5 s':'seconds per screen, at least 10 – one picture takes about 3.5 s to upload',
 'bílá':'white','červená':'red','oranžová':'orange','žlutá':'yellow','zelená':'green','tyrkysová':'cyan','modrá':'blue','fialová':'violet','růžová':'pink','Londýn':'London','Východní Evropa':'Eastern Europe','vlastní…':'custom…',
-'Motivy':'Motifs','Motiv':'Motif','Vánoční knihovna':'Christmas library','Moje motivy':'My motifs','Zatím žádné. Nakreslete si vlastní v editoru níže.':'None yet. Draw your own in the editor below.',
+'Motivy':'Motifs','Motiv':'Motif','Vánoční knihovna':'Christmas library','Obnovit smazané motivy':'Restore deleted motifs','Moje motivy':'My motifs','Zatím žádné. Nakreslete si vlastní v editoru níže.':'None yet. Draw your own in the editor below.',
 'Přehrávání':'Playback','Motiv ukáže režim':'A motif is shown by the','na záložce Stav, nebo střídání obrazovek na záložce Displej.':'mode on the Status tab, or by the screen rotation on the Display tab.',
 'Střídat všechny motivy':'Go through all motifs','jinak jen ten vybraný':'otherwise only the chosen one','Jeden motiv':'One motif','sekundy, aspoň 10':'seconds, at least 10',
 'Editor':'Editor','Název':'Name','Můj motiv':'My motif','Vlastní barva':'Custom colour','odstín, závěs neumí jas jednotlivých bodů':'hue, the curtain has no per-point brightness',
@@ -411,17 +412,22 @@ function drawPx(cv,px){const g=cv.getContext('2d'),d=cv.width/20;g.clearRect(0,0
 async function thumb(id){if(!TH[id]){const m=await api('/api/motif?id='+id);TH[id]=hexToPx(m.px)}return TH[id]}
 function tile(m,user){const d=document.createElement('div');d.className='mt'+(MOT.chosen==m.id?' on':'');d.dataset.id=m.id;
  const nm=String(m.name).replace(/</g,'&lt;');
- d.innerHTML=`<canvas width="100" height="100"></canvas><div>${nm}</div><div class="mb"><button data-a="show">${L('Zobrazit','Show')}</button><button data-a="edit">${user?L('Upravit','Edit'):L('Upravit kopii','Edit a copy')}</button>${user?`<button data-a="del">${L('Smazat','Delete')}</button>`:''}</div>`;
+ d.innerHTML=`<canvas width="100" height="100"></canvas><div>${nm}</div><div class="mb"><button data-a="show">${L('Zobrazit','Show')}</button><button data-a="edit">${user?L('Upravit','Edit'):L('Upravit kopii','Edit a copy')}</button><button data-a="del">${L('Smazat','Delete')}</button></div>`;
  d.querySelector('[data-a=show]').onclick=async()=>{await post('/api/motif/show',{id:m.id});MOT.chosen=m.id;$$('.mt').forEach(t=>t.classList.toggle('on',t.dataset.id==m.id));status()};
  d.querySelector('[data-a=edit]').onclick=async()=>{const px=await thumb(m.id);ed.px=px.slice();ed.id=user?m.id:null;
   $('#ename').value=user?m.name:m.name+L(' (kopie)',' (copy)');edDraw();edInfo();$('#ecv').scrollIntoView({behavior:'smooth'})};
- if(user)d.querySelector('[data-a=del]').onclick=async()=>{if(!confirm(L('Smazat motiv ','Delete the motif ')+m.name+'?'))return;
-  await post('/api/motif/delete',{id:m.id});delete TH[m.id];if(ed.id==m.id){ed.id=null;edInfo()}motifsLoad()};
+ d.querySelector('[data-a=del]').onclick=async()=>{if(!confirm(L('Smazat motiv ','Delete the motif ')+m.name+'?'+(user?'':
+   L(' Z knihovny jde kdykoli obnovit.',' It can be restored to the library any time.'))))return;
+  try{await api('/api/motif/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})});toast(L('Smazáno','Deleted'))}
+  catch(e){toast(String(e.message).includes('last')?L('Poslední motiv nejde smazat','The last motif cannot be deleted'):L('Chyba: ','Error: ')+e.message);return}
+  if(user){delete TH[m.id];if(ed.id==m.id){ed.id=null;edInfo()}}motifsLoad()};
  return d}
+async function motifsRestore(){try{const r=await api('/api/motif/restore',{method:'POST'});toast(L('Obnoveno: ','Restored: ')+r.restored)}catch(e){toast(L('Chyba: ','Error: ')+e.message)}motifsLoad()}
 async function motifsLoad(){try{MOT=await api('/api/motifs')}catch(e){return}
  const lib=$('#mlib'),us=$('#muser');lib.innerHTML='';us.innerHTML='';
  MOT.builtin.forEach(m=>lib.appendChild(tile(m,false)));MOT.user.forEach(m=>us.appendChild(tile(m,true)));
  $('#mcnt').textContent=`${MOT.user.length}/${MOT.userMax}`;$('#mnone').hidden=MOT.user.length>0;
+ $('#mrest').hidden=!MOT.hidden;$('#mhid').textContent=MOT.hidden?L('smazáno: ','deleted: ')+MOT.hidden:'';
  for(const m of MOT.builtin.concat(MOT.user)){try{const px=await thumb(m.id);const c=$(`.mt[data-id="${m.id}"] canvas`);if(c)drawPx(c,px)}catch(e){}}}
 // Editor: 20x20 colour bytes (0..180 hue/2, 254 off, 255 white)
 const ed={px:new Array(400).fill(254),id:null,col:255,tool:'pen',down:false,t:0};
