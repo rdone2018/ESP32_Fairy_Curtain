@@ -9,6 +9,21 @@ just like the Hello Fairy app, and sends it complete 20 × 20 pictures.
 Data sources (adsb.fi, ČHMÚ, RainViewer, Open-Meteo), WiFi setup and the web interface come from
 the [LED_Matrix_Panel](https://github.com/petus/LED_Matrix_Panel) project.
 
+## Changes from the original
+
+This version is based on [petus/ESP32_Fairy_Curtain](https://github.com/petus/ESP32_Fairy_Curtain); the same code is
+in [rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_Fairy_Curtain)
+and [rdone2018/ESP32_Fairy_Curtain-s3-](https://github.com/rdone2018/ESP32_Fairy_Curtain-s3-). It adds:
+
+| Change | What it does |
+|--------|--------------|
+| **Switching curtains** | With more curtains in range, the **Curtain → Curtains found** card lists them all with signal strength; **Search for curtains** scans without dropping the link, **Switch** moves the control to another curtain. Serial Monitor keys `s` (scan) and `n` (next curtain). API `POST /api/curtain/scan` and `/api/curtain/select`. |
+| **Deleting Christmas motifs** | Motifs from the Christmas library can be deleted (they are hidden, the pixel art stays in the firmware). **Restore deleted motifs** brings them back. The last remaining motif cannot be deleted. |
+| **Editing Christmas motifs directly** | "Edit" opens a Christmas motif in the editor and "Save" overwrites it (no copy in My motifs). Edited motifs show ✎, the **Original** button puts the original picture back. "PF <year>" is drawn live, so only a copy of it can be edited. |
+
+The ready-made files in [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) are from the original and do not
+include these changes: build the firmware yourself (see [Building it yourself](#building-it-yourself-arduino-ide)).
+
 ![Screen preview](docs/preview.png)
 
 ## What it shows

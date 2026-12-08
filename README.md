@@ -9,6 +9,21 @@ stejně jako aplikace Hello Fairy a posílá mu celé obrázky 20 × 20.
 Data (adsb.fi, ČHMÚ, RainViewer, Open-Meteo), nastavení WiFi a webové rozhraní jsou převzaté
 z projektu [LED_Matrix_Panel](https://github.com/petus/LED_Matrix_Panel).
 
+## Změny oproti originálu
+
+Tato verze vychází z [petus/ESP32_Fairy_Curtain](https://github.com/petus/ESP32_Fairy_Curtain) a stejný kód je
+v repozitářích [rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_Fairy_Curtain)
+a [rdone2018/ESP32_Fairy_Curtain-s3-](https://github.com/rdone2018/ESP32_Fairy_Curtain-s3-). Přidává:
+
+| Změna | Co dělá |
+|-------|---------|
+| **Přepínání závěsů** | Při více závěsech v dosahu ukáže karta **Závěs → Nalezené závěsy** všechny se signálem; **Hledat závěsy** prohledá okolí bez přerušení spojení, **Přepnout** převede ovládání na jiný závěs. V Serial Monitoru klávesy `s` (hledat) a `n` (další závěs). API `POST /api/curtain/scan` a `/api/curtain/select`. |
+| **Mazání vánočních motivů** | Motivy z vánoční knihovny jde smazat (skryjí se, pixel art zůstává ve firmwaru). **Obnovit smazané motivy** je vrátí. Poslední zbývající motiv smazat nejde. |
+| **Přímá úprava vánočních motivů** | „Upravit“ otevře vánoční motiv v editoru a „Uložit“ ho přepíše (bez kopie do Mých motivů). Upravené motivy mají ✎, tlačítko **Originál** vrátí původní obrázek. „PF <rok>“ se kreslí živě, upravit jde jen jeho kopie. |
+
+Hotové soubory v [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) jsou z originálu a tyto změny
+neobsahují: firmware je potřeba přeložit (viz [Vlastní překlad](#vlastní-překlad-arduino-ide)).
+
 ![Náhled obrazovek](docs/preview.png)
 
 ## Co zobrazuje
