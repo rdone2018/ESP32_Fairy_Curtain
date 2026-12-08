@@ -22,6 +22,7 @@ but not the lite build for the classic ESP32. It adds:
 | **Deleting Christmas motifs** | Motifs from the Christmas library can be deleted (they are hidden, the pixel art stays in the firmware). **Restore deleted motifs** brings them back. The last remaining motif cannot be deleted. |
 | **Editing Christmas motifs directly** | "Edit" opens a Christmas motif in the editor and "Save" overwrites it (no copy in My motifs). Edited motifs show ✎, the **Original** button puts the original picture back. "PF <year>" is drawn live, so only a copy of it can be edited. |
 | **Lite build for the classic ESP32** | On a classic ESP32 (e.g. ESP32-WROOM-32, 4 MB) the firmware builds itself as lite: motifs, editor and clock (NTP), no aircraft, weather or radar – nothing over HTTPS, so the RAM is enough. The web page hides those parts. Board settings are in [Building it yourself](#building-it-yourself-arduino-ide). |
+| **Custom NTP server** | *System → Device → NTP server*: name or IP address of your own time server (e.g. the router, on a network that blocks public NTP). Used right after saving; pool.ntp.org and time.google.com stay as fall-back. Empty = public servers only. |
 
 The ready-made files in [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) are from the original and do not
 include these changes: build the firmware yourself (see [Building it yourself](#building-it-yourself-arduino-ide)).
@@ -142,7 +143,7 @@ firmware built for 16 MB does not start on an 8 MB board and keeps restarting (`
 **Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)** (two slots, so the update over the web works). The lite build switches
 on by itself (`FAIRY_LITE` in `config.h`) and does not need the PNGdec library. The web page drops the Aircraft and Radar tabs,
 the weather forecast and the Aircraft, Radar and Forecast screens; the page header shows "lite" after the version.
-The time comes from NTP only (UDP port 123). To try the lite build on an ESP32-S3 add `-DFAIRY_LITE=1` to `build_opt.h`.
+The time comes from NTP only (UDP port 123); your own server can be set in *System → Device*. To try the lite build on an ESP32-S3 add `-DFAIRY_LITE=1` to `build_opt.h`.
 
 Update over the web: *Sketch → Export Compiled Binary*, then upload the `.bin` on the web page under *System → Firmware update*.
 

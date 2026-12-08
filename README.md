@@ -22,6 +22,7 @@ ale ne lite verzi pro klasické ESP32. Přidává:
 | **Mazání vánočních motivů** | Motivy z vánoční knihovny jde smazat (skryjí se, pixel art zůstává ve firmwaru). **Obnovit smazané motivy** je vrátí. Poslední zbývající motiv smazat nejde. |
 | **Přímá úprava vánočních motivů** | „Upravit“ otevře vánoční motiv v editoru a „Uložit“ ho přepíše (bez kopie do Mých motivů). Upravené motivy mají ✎, tlačítko **Originál** vrátí původní obrázek. „PF <rok>“ se kreslí živě, upravit jde jen jeho kopie. |
 | **Lite verze pro klasické ESP32** | Na klasickém ESP32 (např. ESP32-WROOM-32, 4 MB) se firmware sám přeloží jako lite: motivy, editor a hodiny (NTP), bez letadel, počasí a radaru – nic přes HTTPS, aby stačila RAM. Web tyto části skryje. Nastavení desky je v [Vlastním překladu](#vlastní-překlad-arduino-ide). |
+| **Vlastní NTP server** | *Systém → Zařízení → NTP server*: název nebo IP adresa vlastního časového serveru (např. router v síti, kde je veřejné NTP blokované). Použije se hned po uložení; pool.ntp.org a time.google.com zůstávají jako záloha. Prázdné = jen veřejné servery. |
 
 Hotové soubory v [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) jsou z originálu a tyto změny
 neobsahují: firmware je potřeba přeložit (viz [Vlastní překlad](#vlastní-překlad-arduino-ide)).
@@ -141,7 +142,7 @@ firmware pro 16 MB na desce s 8 MB nenaběhne a dokola se restartuje (`Detected 
 **Klasické ESP32 (lite verze):** deska **ESP32 Dev Module**, *Flash Size* **4MB (32Mb)**, *Partition Scheme*
 **Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)** (dva sloty, aktualizace přes web funguje). Lite verze se zapne sama
 (`FAIRY_LITE` v `config.h`), knihovna PNGdec pro ni není potřeba. Na webu zmizí záložky Letadla a Radar, předpověď počasí
-a obrazovky Letadlo, Radar a Předpověď; v záhlaví stránky je u verze „lite“. Čas jde jen z NTP (UDP port 123).
+a obrazovky Letadlo, Radar a Předpověď; v záhlaví stránky je u verze „lite“. Čas jde jen z NTP (UDP port 123), vlastní server jde nastavit v *Systém → Zařízení*.
 Na ESP32-S3 jde lite verzi vyzkoušet přidáním `-DFAIRY_LITE=1` do `build_opt.h`.
 
 Aktualizace přes web: *Sketch → Export Compiled Binary*, pak na webu *Systém → Aktualizace firmwaru* soubor `.bin`.

@@ -22,4 +22,7 @@ namespace Fetcher {
   /// Ask for a new forecast as soon as possible (position changed).
   void requestForecast();
 
+  /// Start NTP again with the servers from the settings (NTP server changed).
+  void requestNtp();
+
 }  // namespace Fetcher

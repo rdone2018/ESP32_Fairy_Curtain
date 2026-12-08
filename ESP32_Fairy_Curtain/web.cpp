@@ -66,6 +66,7 @@ void applyConfig(JsonObjectConst json) {
   Settings::set(v);
 
   if (strcmp(before.timeZone, v.timeZone) != 0) TimeSync::begin(v.timeZone);
+  if (strcmp(before.ntpServer, v.ntpServer) != 0) Fetcher::requestNtp();
   // Anything that changes what the radar looks for -> download again
   if (before.homeLat != v.homeLat || before.homeLon != v.homeLon ||
       before.rainRadiusKm != v.rainRadiusKm || before.rainMinDbz != v.rainMinDbz ||
