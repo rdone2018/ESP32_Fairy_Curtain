@@ -128,6 +128,7 @@ Values defaults() {
   v.motifCycleS = DEFAULT_MOTIF_CYCLE_S;
 
   v.ntpServer[0] = '\0';                       // default servers
+  v.dateFormat   = DEFAULT_DATE_FORMAT;
   return v;
 }
 
@@ -170,6 +171,7 @@ void sanitize(Values& v) {
     char tmp[sizeof(v.ntpServer)];
     if (!ntpFromText(v.ntpServer, tmp, sizeof(tmp))) v.ntpServer[0] = '\0';
   }
+  if (v.dateFormat >= DATE_FMT_COUNT) v.dateFormat = d.dateFormat;
 #if FAIRY_LITE
   // Lite build: nothing downloads over HTTPS, so these stay off.
   v.planeEnabled    = false;
@@ -362,6 +364,7 @@ void toJson(const Values& v, JsonObject o) {
   o["motifCycleS"] = v.motifCycleS;
 
   o["ntp"] = v.ntpServer;
+  o["dateFmt"] = v.dateFormat;
 }
 
 void fromJson(JsonObjectConst j, Values& v) {
@@ -450,6 +453,7 @@ void fromJson(JsonObjectConst j, Values& v) {
     char n[sizeof(v.ntpServer)];
     if (ntpFromText(j["ntp"].as<const char*>(), n, sizeof(n))) copyStr(v.ntpServer, sizeof(v.ntpServer), n);
   }
+  if (j["dateFmt"].is<int>()) v.dateFormat = clampT(j["dateFmt"].as<int>(), 0, DATE_FMT_COUNT - 1);
 }
 
 }  // namespace Settings

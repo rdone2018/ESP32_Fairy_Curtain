@@ -171,6 +171,11 @@
 #endif
 
 #define DEFAULT_CLOCK_COLOR     PX_WHITE
+// Date under the clock (stored as a number – never renumber, only append):
+// 0 "8.12", 1 "8.12.", 2 "08.12", 3 "08:12", 4 "08/12", 5 "12/08", 6 "08-12"
+// A year does not fit: 20 px are enough for day and month only.
+#define DATE_FMT_COUNT          7
+#define DEFAULT_DATE_FORMAT     0
 #define DEFAULT_VIEW_ENABLED    false
 #define DEFAULT_VIEW_DIR_DEG    135
 #define DEFAULT_VIEW_HALF_DEG   30

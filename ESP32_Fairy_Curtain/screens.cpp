@@ -213,8 +213,18 @@ void clock(Frame& f, const struct tm* t, const Settings::Values& cfg) {
   Draw::fillRect(f, 9, y + 2, 2, 1, c);
   Draw::fillRect(f, 9, y + 4, 2, 1, c);
   if (cfg.clockDate && t) {
-    char d[8];
-    snprintf(d, sizeof(d), "%d.%d", t->tm_mday, t->tm_mon + 1);
+    // Widest one ("31.12." or "08/12") is 19 px of the 20.
+    const int dd = t->tm_mday, mm = t->tm_mon + 1;
+    char d[24];                                // roomy: no format-truncation warnings
+    switch (cfg.dateFormat) {
+      case 1:  snprintf(d, sizeof(d), "%d.%d.",     dd, mm); break;
+      case 2:  snprintf(d, sizeof(d), "%02d.%02d",  dd, mm); break;
+      case 3:  snprintf(d, sizeof(d), "%02d:%02d",  dd, mm); break;
+      case 4:  snprintf(d, sizeof(d), "%02d/%02d",  dd, mm); break;
+      case 5:  snprintf(d, sizeof(d), "%02d/%02d",  mm, dd); break;
+      case 6:  snprintf(d, sizeof(d), "%02d-%02d",  dd, mm); break;
+      default: snprintf(d, sizeof(d), "%d.%d",      dd, mm); break;
+    }
     centeredText(f, 13, d, cfg.dateColor);
   }
 }

@@ -23,6 +23,7 @@ ale ne lite verzi pro klasické ESP32. Přidává:
 | **Přímá úprava vánočních motivů** | „Upravit“ otevře vánoční motiv v editoru a „Uložit“ ho přepíše (bez kopie do Mých motivů). Upravené motivy mají ✎, tlačítko **Originál** vrátí původní obrázek. „PF <rok>“ se kreslí živě, upravit jde jen jeho kopie. |
 | **Lite verze pro klasické ESP32** | Na klasickém ESP32 (např. ESP32-WROOM-32, 4 MB) se firmware sám přeloží jako lite: motivy, editor a hodiny (NTP), bez letadel, počasí a radaru – nic přes HTTPS, aby stačila RAM. Web tyto části skryje. Nastavení desky je v [Vlastním překladu](#vlastní-překlad-arduino-ide). |
 | **Vlastní NTP server** | *Systém → Zařízení → NTP server*: název nebo IP adresa vlastního časového serveru (např. router v síti, kde je veřejné NTP blokované). Použije se hned po uložení; pool.ntp.org a time.google.com zůstávají jako záloha. Prázdné = jen veřejné servery. |
+| **Formát data** | *Hodiny a počasí → Hodiny → Formát data*: datum pod časem jako 8.12, 8.12., 08.12, 08:12, 08/12, 12/08 (MM/DD) nebo 08-12. Rok se na 20 bodů nevejde. |
 
 Hotové soubory v [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) jsou z originálu a tyto změny
 neobsahují: firmware je potřeba přeložit (viz [Vlastní překlad](#vlastní-překlad-arduino-ide)).
@@ -33,7 +34,7 @@ neobsahují: firmware je potřeba přeložit (viz [Vlastní překlad](#vlastní-
 
 | Obrazovka | Na závěsu |
 |-----------|-----------|
-| Hodiny | HH:MM velkými číslicemi, pod nimi datum (volitelně), barvy volitelné |
+| Hodiny | HH:MM velkými číslicemi, pod nimi datum (volitelně, formát volitelný), barvy volitelné |
 | Letadlo | ikona letadla natočená podle kurzu (sever nahoře), barva podle výšky: červená < 1 km, oranžová, žlutá, zelená, tyrkysová > 9 km |
 | Počasí | ikona (slunce, měsíc, mraky, déšť, sníh, bouřka, mlha) a teplota barvou podle teploty |
 | Radar | výřez 20 × 20 bodů kolem polohy (asi 120 × 120 km) v barvách ČHMÚ, bílý bod = poloha, růžová hranice republiky. ČHMÚ pro Českou republiku, RainViewer pro zbytek světa. **Jen na deskách s PSRAM.** |

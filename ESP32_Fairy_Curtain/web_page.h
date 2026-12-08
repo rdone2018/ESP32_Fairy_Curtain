@@ -176,6 +176,7 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
  <div class="card"><h2>Hodiny</h2>
   <div class="row"><label>Barva času</label><select class="col" data-k="clockCol" data-type="int"></select></div>
   <div class="row"><label>Datum<small>pod časem, malým písmem</small></label><input type="checkbox" data-k="clockDate"></div>
+  <div class="row"><label>Formát data<small>den a měsíc, rok se na šířku 20 bodů nevejde</small></label><select data-k="dateFmt" data-type="int"><option value="0">D.M (8.12)</option><option value="1">D.M. (8.12.)</option><option value="2">DD.MM (08.12)</option><option value="3">DD:MM (08:12)</option><option value="4">DD/MM (08/12)</option><option value="5">MM/DD (12/08)</option><option value="6">DD-MM (08-12)</option></select></div>
   <div class="row"><label>Barva data</label><select class="col" data-k="dateCol" data-type="int"></select></div>
   <p class="mut">Závěs neumí jas jednotlivých bodů, jen barvu – proto žádné vteřiny ani stíny.</p>
  </div>
@@ -265,7 +266,7 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Střídání obrazovek':'Screen rotation','Radar i bez deště':'Radar also without rain','jinak se bez srážek v okruhu přeskočí':'otherwise skipped when it does not rain nearby','přeskočí se, když žádné neletí':'skipped when there is none',
 'sekundy na obrazovku':'seconds per screen','Jas':'Brightness','Ve dne':'Day','V noci':'At night','Noční režim':'Night mode','Kdy je noc':'When is night','podle času':'by time','od západu do východu slunce':'sunset to sunrise','Od':'From','Do':'To',
 'ztlumit':'dim','vypnout závěs':'curtain off','V noci jen hodiny':'Clock only at night','bez letadel a radaru':'no aircraft and radar',
-'Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)','název nebo IP adresa; prázdné = pool.ntp.org':'name or IP address; empty = pool.ntp.org',
+'Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)','Formát data':'Date format','den a měsíc, rok se na šířku 20 bodů nevejde':'day and month, a year does not fit into 20 points','název nebo IP adresa; prázdné = pool.ntp.org':'name or IP address; empty = pool.ntp.org',
 'Záloha nastavení':'Settings backup','Stáhnout zálohu':'Download backup','Obnovit ze souboru':'Restore from file','Aktualizace firmwaru':'Firmware update','Soubor .bin z Arduino IDE (Sketch → Export Compiled Binary).':'A .bin file from Arduino IDE (Sketch → Export Compiled Binary).',
 'Nahrát':'Upload','Restart a obnovení':'Restart and reset','Restartovat':'Restart','Tovární nastavení':'Factory reset','Uložit nastavení':'Save settings','Vymyslel a vytvořil':'Designed and made by',
 'Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',
