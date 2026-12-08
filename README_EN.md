@@ -127,19 +127,31 @@ Tested with these versions:
 the PNGdec line buffer for the 680 px wide ČHMÚ image (without it the radar reports `PNG open error 7`) and a smaller Bluetooth stack.
 After changing `build_opt.h` delete the build cache, otherwise the libraries are not rebuilt.
 
-Board **ESP32S3 Dev Module**, in the *Tools* menu:
+Arduino IDE settings in the *Tools* menu (select the board first, then the parameters below it):
 
-| Board | PSRAM | Flash Size | Partition Scheme |
-|---|---|---|---|
-| Seeed XIAO ESP32-S3 | OPI PSRAM | 8MB | 8M with spiffs (3MB APP/1.5MB SPIFFS) |
-| Seeed XIAO ESP32-S3 Plus | OPI PSRAM | 16MB | 16M Flash (3MB APP/9.9MB FATFS) |
-| LaskaKit ESP32-S3-DEVKit | Disabled (the board has no PSRAM) | 16MB | 16M Flash (3MB APP/9.9MB FATFS) |
+| *Tools* item | Seeed XIAO ESP32-S3 | Seeed XIAO ESP32-S3 Plus | LaskaKit ESP32-S3-DEVKit | Classic ESP32 4 MB (lite), e.g. DOIT ESP32 DEVKIT V1 |
+|---|---|---|---|---|
+| Board | **ESP32S3 Dev Module** | **ESP32S3 Dev Module** | **ESP32S3 Dev Module** | **ESP32 Dev Module** |
+| USB CDC On Boot | Disabled | Disabled | Disabled | – |
+| CPU Frequency | 240MHz (WiFi) | 240MHz (WiFi) | 240MHz (WiFi) | 240MHz (WiFi/BT) |
+| Flash Mode | QIO 80MHz | QIO 80MHz | QIO 80MHz | QIO, Flash Frequency 80MHz |
+| Flash Size | **8MB (64Mb)** | **16MB (128Mb)** | **16MB (128Mb)** | **4MB (32Mb)** |
+| Partition Scheme | **8M with spiffs (3MB APP/1.5MB SPIFFS)** | **16M Flash (3MB APP/9.9MB FATFS)** | **16M Flash (3MB APP/9.9MB FATFS)** | **Minimal SPIFFS (1.9MB APP with OTA/…)** |
+| PSRAM | **OPI PSRAM** | **OPI PSRAM** | **Disabled** (the board has no PSRAM) | Disabled |
+| USB Mode | Hardware CDC and JTAG | Hardware CDC and JTAG | Hardware CDC and JTAG | – |
+| Upload Mode | UART0 / Hardware CDC | UART0 / Hardware CDC | UART0 / Hardware CDC | – |
+| Upload Speed | 921600 | 921600 | 921600 | 921600 |
+| Arduino Runs On / Events Run On | Core 1 / Core 1 | Core 1 / Core 1 | Core 1 / Core 1 | Core 1 / Core 1 |
+| Core Debug Level | None | None | None | None |
+| Erase All Flash Before Sketch Upload | Disabled | Disabled | Disabled | Disabled |
 
-Leave *USB CDC On Boot* **Disabled**; the log goes to both UART and native USB. The flash size must match the board:
+Values in bold must be set; the rest are the defaults. Leave *USB CDC On Boot* **Disabled**; the log goes to both UART and native USB.
+Without *OPI PSRAM* the radar on the XIAO reports that the board has no PSRAM. The flash size must match the board:
 firmware built for 16 MB does not start on an 8 MB board and keeps restarting (`Detected size(8192k) smaller than the size in the binary image header`).
 
-**Classic ESP32 (lite build):** board **ESP32 Dev Module**, *Flash Size* **4MB (32Mb)**, *Partition Scheme*
-**Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)** (two slots, so the update over the web works). The lite build switches
+**Classic ESP32 (lite build):** the **DOIT ESP32 DEVKIT V1** board entry has no *Partition Scheme* menu (fixed 1.2 MB for the program, the firmware
+does not fit: `Sketch too big`), so select **ESP32 Dev Module**: same chip, same upload. *Minimal SPIFFS* has two slots, so the update over the web works
+(core 3.x names it "…/190KB SPIFFS", core 4.x "…/128KB SPIFFS"). The first time after changing the partition scheme, flash over USB. The lite build switches
 on by itself (`FAIRY_LITE` in `config.h`) and does not need the PNGdec library. The web page drops the Aircraft and Radar tabs,
 the weather forecast and the Aircraft, Radar and Forecast screens; the page header shows "lite" after the version.
 The time comes from NTP only (UDP port 123); your own server can be set in *System → Device*. To try the lite build on an ESP32-S3 add `-DFAIRY_LITE=1` to `build_opt.h`.

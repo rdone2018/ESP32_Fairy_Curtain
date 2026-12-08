@@ -127,19 +127,31 @@ Ověřeno s těmito verzemi:
 buffer řádku PNGdec pro obrázek ČHMÚ široký 680 px (bez něj radar hlásí `PNG open error 7`) a menší Bluetooth stack.
 Po změně `build_opt.h` smažte cache překladu, jinak se knihovny nepřeloží znovu.
 
-Deska **ESP32S3 Dev Module**, v menu *Tools*:
+Nastavení Arduino IDE v menu *Tools* (nejdřív vyberte desku, pak parametry pod ní):
 
-| Deska | PSRAM | Flash Size | Partition Scheme |
-|---|---|---|---|
-| Seeed XIAO ESP32-S3 | OPI PSRAM | 8MB | 8M with spiffs (3MB APP/1.5MB SPIFFS) |
-| Seeed XIAO ESP32-S3 Plus | OPI PSRAM | 16MB | 16M Flash (3MB APP/9.9MB FATFS) |
-| LaskaKit ESP32-S3-DEVKit | Disabled (deska PSRAM nemá) | 16MB | 16M Flash (3MB APP/9.9MB FATFS) |
+| Položka v *Tools* | Seeed XIAO ESP32-S3 | Seeed XIAO ESP32-S3 Plus | LaskaKit ESP32-S3-DEVKit | Klasické ESP32 4 MB (lite), např. DOIT ESP32 DEVKIT V1 |
+|---|---|---|---|---|
+| Board | **ESP32S3 Dev Module** | **ESP32S3 Dev Module** | **ESP32S3 Dev Module** | **ESP32 Dev Module** |
+| USB CDC On Boot | Disabled | Disabled | Disabled | – |
+| CPU Frequency | 240MHz (WiFi) | 240MHz (WiFi) | 240MHz (WiFi) | 240MHz (WiFi/BT) |
+| Flash Mode | QIO 80MHz | QIO 80MHz | QIO 80MHz | QIO, Flash Frequency 80MHz |
+| Flash Size | **8MB (64Mb)** | **16MB (128Mb)** | **16MB (128Mb)** | **4MB (32Mb)** |
+| Partition Scheme | **8M with spiffs (3MB APP/1.5MB SPIFFS)** | **16M Flash (3MB APP/9.9MB FATFS)** | **16M Flash (3MB APP/9.9MB FATFS)** | **Minimal SPIFFS (1.9MB APP with OTA/…)** |
+| PSRAM | **OPI PSRAM** | **OPI PSRAM** | **Disabled** (deska PSRAM nemá) | Disabled |
+| USB Mode | Hardware CDC and JTAG | Hardware CDC and JTAG | Hardware CDC and JTAG | – |
+| Upload Mode | UART0 / Hardware CDC | UART0 / Hardware CDC | UART0 / Hardware CDC | – |
+| Upload Speed | 921600 | 921600 | 921600 | 921600 |
+| Arduino Runs On / Events Run On | Core 1 / Core 1 | Core 1 / Core 1 | Core 1 / Core 1 | Core 1 / Core 1 |
+| Core Debug Level | None | None | None | None |
+| Erase All Flash Before Sketch Upload | Disabled | Disabled | Disabled | Disabled |
 
-*USB CDC On Boot* nechte **Disabled**, log jde na UART i na nativní USB. Velikost flash musí sedět s deskou:
+Tučné hodnoty je nutné nastavit, ostatní jsou výchozí. *USB CDC On Boot* nechte **Disabled**, log jde na UART i na nativní USB.
+Bez *OPI PSRAM* hlásí radar na XIAO, že deska nemá PSRAM. Velikost flash musí sedět s deskou:
 firmware pro 16 MB na desce s 8 MB nenaběhne a dokola se restartuje (`Detected size(8192k) smaller than the size in the binary image header`).
 
-**Klasické ESP32 (lite verze):** deska **ESP32 Dev Module**, *Flash Size* **4MB (32Mb)**, *Partition Scheme*
-**Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)** (dva sloty, aktualizace přes web funguje). Lite verze se zapne sama
+**Klasické ESP32 (lite verze):** deska **DOIT ESP32 DEVKIT V1** nemá v Arduino IDE menu *Partition Scheme* (pevně 1,2 MB na program, firmware se nevejde:
+`Sketch too big`), proto vyberte **ESP32 Dev Module**: stejný čip, stejné nahrávání. *Minimal SPIFFS* má dva sloty, aktualizace přes web funguje
+(jádro 3.x ho jmenuje „…/190KB SPIFFS“, jádro 4.x „…/128KB SPIFFS“). Poprvé po změně rozdělení flash nahrajte přes USB. Lite verze se zapne sama
 (`FAIRY_LITE` v `config.h`), knihovna PNGdec pro ni není potřeba. Na webu zmizí záložky Letadla a Radar, předpověď počasí
 a obrazovky Letadlo, Radar a Předpověď; v záhlaví stránky je u verze „lite“. Čas jde jen z NTP (UDP port 123), vlastní server jde nastavit v *Systém → Zařízení*.
 Na ESP32-S3 jde lite verzi vyzkoušet přidáním `-DFAIRY_LITE=1` do `build_opt.h`.
