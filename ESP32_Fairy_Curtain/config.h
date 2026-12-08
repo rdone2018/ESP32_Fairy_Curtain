@@ -25,6 +25,27 @@
 #define FW_VERSION  "0.1.3"
 
 // =============================================================================
+//  Lite build (classic ESP32)
+// =============================================================================
+// The classic ESP32 has too little RAM for Bluetooth + WiFi + HTTPS at once.
+// The lite build leaves out everything that downloads over HTTPS (aircraft,
+// weather forecast, radar) and keeps motifs, the editor and the clock (NTP).
+// On by itself on a classic ESP32; to try it on an ESP32-S3 put
+// -DFAIRY_LITE=1 into build_opt.h.
+#ifndef FAIRY_LITE
+#  if CONFIG_IDF_TARGET_ESP32
+#    define FAIRY_LITE 1
+#  else
+#    define FAIRY_LITE 0
+#  endif
+#endif
+#if FAIRY_LITE
+#  define FW_EDITION " lite"
+#else
+#  define FW_EDITION ""
+#endif
+
+// =============================================================================
 //  Debug output (Serial Monitor)
 // =============================================================================
 #define DEBUG_ENABLED     1          // 0 = all debug code removed at compile time

@@ -21,6 +21,11 @@
  *   Partition: 16M Flash (3MB APP/9.9MB FATFS)  – two app slots, so OTA works
  *   (with a 4 MB / 8 MB module use "Minimal SPIFFS (1.9MB APP with OTA)")
  *
+ * Lite build (classic ESP32, e.g. ESP32-WROOM-32 with 4 MB): board "ESP32 Dev
+ *   Module", Flash Size 4MB, Partition "Minimal SPIFFS (1.9MB APP with OTA)".
+ *   FAIRY_LITE switches on by itself (config.h): motifs, editor and clock (NTP)
+ *   only – no aircraft, forecast or radar, nothing over HTTPS.
+ *
  * Libraries (Arduino Library Manager):
  *   - "NimBLE-Arduino" by h2zero, version 2.x (newest) – Bluetooth LE client
  *   - "ArduinoJson" by Benoit Blanchon, v7   – adsb.fi answers, web API
@@ -93,7 +98,7 @@ const char* resetReason() {
 
 void setup() {
   DEBUG_BEGIN();
-  DEBUG_LOG("MAIN", "=== %s %s ===", FW_NAME, FW_VERSION);
+  DEBUG_LOG("MAIN", "=== %s %s%s ===", FW_NAME, FW_VERSION, FW_EDITION);
   DEBUG_LOG("MAIN", "Reset reason: %s", resetReason());
 
   Settings::begin();

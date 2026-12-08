@@ -11,15 +11,17 @@ z projektu [LED_Matrix_Panel](https://github.com/petus/LED_Matrix_Panel).
 
 ## Změny oproti originálu
 
-Tato verze vychází z [petus/ESP32_Fairy_Curtain](https://github.com/petus/ESP32_Fairy_Curtain) a stejný kód je
-v repozitářích [rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_Fairy_Curtain)
-a [rdone2018/ESP32_Fairy_Curtain-s3-](https://github.com/rdone2018/ESP32_Fairy_Curtain-s3-). Přidává:
+Tato verze ([rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_Fairy_Curtain)) vychází z
+[petus/ESP32_Fairy_Curtain](https://github.com/petus/ESP32_Fairy_Curtain). Repozitář
+[rdone2018/ESP32_Fairy_Curtain-s3-](https://github.com/rdone2018/ESP32_Fairy_Curtain-s3-) má první tři změny,
+ale ne lite verzi pro klasické ESP32. Přidává:
 
 | Změna | Co dělá |
 |-------|---------|
 | **Přepínání závěsů** | Při více závěsech v dosahu ukáže karta **Závěs → Nalezené závěsy** všechny se signálem; **Hledat závěsy** prohledá okolí bez přerušení spojení, **Přepnout** převede ovládání na jiný závěs. V Serial Monitoru klávesy `s` (hledat) a `n` (další závěs). API `POST /api/curtain/scan` a `/api/curtain/select`. |
 | **Mazání vánočních motivů** | Motivy z vánoční knihovny jde smazat (skryjí se, pixel art zůstává ve firmwaru). **Obnovit smazané motivy** je vrátí. Poslední zbývající motiv smazat nejde. |
 | **Přímá úprava vánočních motivů** | „Upravit“ otevře vánoční motiv v editoru a „Uložit“ ho přepíše (bez kopie do Mých motivů). Upravené motivy mají ✎, tlačítko **Originál** vrátí původní obrázek. „PF <rok>“ se kreslí živě, upravit jde jen jeho kopie. |
+| **Lite verze pro klasické ESP32** | Na klasickém ESP32 (např. ESP32-WROOM-32, 4 MB) se firmware sám přeloží jako lite: motivy, editor a hodiny (NTP), bez letadel, počasí a radaru – nic přes HTTPS, aby stačila RAM. Web tyto části skryje. Nastavení desky je v [Vlastním překladu](#vlastní-překlad-arduino-ide). |
 
 Hotové soubory v [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) jsou z originálu a tyto změny
 neobsahují: firmware je potřeba přeložit (viz [Vlastní překlad](#vlastní-překlad-arduino-ide)).
@@ -61,8 +63,10 @@ radar ukazuje jen nejnovější snímek.
 | [Seeed XIAO ESP32-S3](https://botland.cz/xiao/22878-seeed-xiao-esp32-s3-wifi-bluetooth-seeedstudio-113991114.html) (8 MB flash, 8 MB PSRAM), **doporučená** | všechno včetně radaru |
 | Seeed XIAO ESP32-S3 Plus (16 MB flash, 8 MB PSRAM) | všechno včetně radaru |
 | LaskaKit ESP32-S3-DEVKit (nemá PSRAM) | všechno kromě radaru (volba Radar je na webu zašedlá) |
+| klasické ESP32, např. ESP32-WROOM-32 (4 MB flash) | **lite verze**: motivy, editor a hodiny; bez letadel, počasí a radaru |
 
-Bluetooth zabere část vnitřní RAM, a radar proto potřebuje PSRAM. Klasické ESP32 a ESP32-C3 nestačí.
+Bluetooth zabere část vnitřní RAM, a radar proto potřebuje PSRAM. Klasické ESP32 nemá RAM na Bluetooth, WiFi a HTTPS
+najednou, proto na něm běží jen lite verze (v Releases pro něj soubor není, je potřeba ji přeložit). ESP32-C3 nestačí.
 
 1. Z [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) stáhněte `.merged.bin` **pro svou desku**
    (`ESP32_Fairy_Curtain_XIAO-ESP32-S3.merged.bin`, `…_XIAO-ESP32-S3-Plus…`, `…_LaskaKit-ESP32-S3-DEVKit…`).
@@ -133,6 +137,12 @@ Deska **ESP32S3 Dev Module**, v menu *Tools*:
 
 *USB CDC On Boot* nechte **Disabled**, log jde na UART i na nativní USB. Velikost flash musí sedět s deskou:
 firmware pro 16 MB na desce s 8 MB nenaběhne a dokola se restartuje (`Detected size(8192k) smaller than the size in the binary image header`).
+
+**Klasické ESP32 (lite verze):** deska **ESP32 Dev Module**, *Flash Size* **4MB (32Mb)**, *Partition Scheme*
+**Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)** (dva sloty, aktualizace přes web funguje). Lite verze se zapne sama
+(`FAIRY_LITE` v `config.h`), knihovna PNGdec pro ni není potřeba. Na webu zmizí záložky Letadla a Radar, předpověď počasí
+a obrazovky Letadlo, Radar a Předpověď; v záhlaví stránky je u verze „lite“. Čas jde jen z NTP (UDP port 123).
+Na ESP32-S3 jde lite verzi vyzkoušet přidáním `-DFAIRY_LITE=1` do `build_opt.h`.
 
 Aktualizace přes web: *Sketch → Export Compiled Binary*, pak na webu *Systém → Aktualizace firmwaru* soubor `.bin`.
 

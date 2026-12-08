@@ -55,6 +55,9 @@ namespace Station {
 
   void        setMode(Mode m);
   void        cycleMode();       // Auto -> Clock -> Plane -> Radar -> Forecast -> Rotate -> Auto
+  /// Can this firmware show the mode? The lite build (classic ESP32) has no
+  /// aircraft, radar or forecast: only Auto, Clock, Rotate and Motif.
+  bool        modeAvailable(Mode m);
   Mode        mode();
   const char* modeName(Mode m);
   const char* screenNameNow();

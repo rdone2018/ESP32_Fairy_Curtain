@@ -11,15 +11,17 @@ the [LED_Matrix_Panel](https://github.com/petus/LED_Matrix_Panel) project.
 
 ## Changes from the original
 
-This version is based on [petus/ESP32_Fairy_Curtain](https://github.com/petus/ESP32_Fairy_Curtain); the same code is
-in [rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_Fairy_Curtain)
-and [rdone2018/ESP32_Fairy_Curtain-s3-](https://github.com/rdone2018/ESP32_Fairy_Curtain-s3-). It adds:
+This version ([rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_Fairy_Curtain)) is based on
+[petus/ESP32_Fairy_Curtain](https://github.com/petus/ESP32_Fairy_Curtain). The repository
+[rdone2018/ESP32_Fairy_Curtain-s3-](https://github.com/rdone2018/ESP32_Fairy_Curtain-s3-) has the first three changes,
+but not the lite build for the classic ESP32. It adds:
 
 | Change | What it does |
 |--------|--------------|
 | **Switching curtains** | With more curtains in range, the **Curtain → Curtains found** card lists them all with signal strength; **Search for curtains** scans without dropping the link, **Switch** moves the control to another curtain. Serial Monitor keys `s` (scan) and `n` (next curtain). API `POST /api/curtain/scan` and `/api/curtain/select`. |
 | **Deleting Christmas motifs** | Motifs from the Christmas library can be deleted (they are hidden, the pixel art stays in the firmware). **Restore deleted motifs** brings them back. The last remaining motif cannot be deleted. |
 | **Editing Christmas motifs directly** | "Edit" opens a Christmas motif in the editor and "Save" overwrites it (no copy in My motifs). Edited motifs show ✎, the **Original** button puts the original picture back. "PF <year>" is drawn live, so only a copy of it can be edited. |
+| **Lite build for the classic ESP32** | On a classic ESP32 (e.g. ESP32-WROOM-32, 4 MB) the firmware builds itself as lite: motifs, editor and clock (NTP), no aircraft, weather or radar – nothing over HTTPS, so the RAM is enough. The web page hides those parts. Board settings are in [Building it yourself](#building-it-yourself-arduino-ide). |
 
 The ready-made files in [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) are from the original and do not
 include these changes: build the firmware yourself (see [Building it yourself](#building-it-yourself-arduino-ide)).
@@ -61,8 +63,10 @@ and the radar shows only the latest frame.
 | [Seeed XIAO ESP32-S3](https://botland.cz/xiao/22878-seeed-xiao-esp32-s3-wifi-bluetooth-seeedstudio-113991114.html) (8 MB flash, 8 MB PSRAM), **recommended** | everything including the radar |
 | Seeed XIAO ESP32-S3 Plus (16 MB flash, 8 MB PSRAM) | everything including the radar |
 | LaskaKit ESP32-S3-DEVKit (has no PSRAM) | everything except the radar (the Radar option is greyed out on the web page) |
+| classic ESP32, e.g. ESP32-WROOM-32 (4 MB flash) | **lite build**: motifs, editor and clock; no aircraft, weather or radar |
 
-Bluetooth takes part of the internal RAM, so the radar needs PSRAM. The classic ESP32 and ESP32-C3 are not enough.
+Bluetooth takes part of the internal RAM, so the radar needs PSRAM. The classic ESP32 does not have the RAM for Bluetooth,
+WiFi and HTTPS at once, so it runs the lite build only (there is no Releases file for it, build it yourself). The ESP32-C3 is not enough.
 
 1. From [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) download the `.merged.bin` **for your board**
    (`ESP32_Fairy_Curtain_XIAO-ESP32-S3.merged.bin`, `…_XIAO-ESP32-S3-Plus…`, `…_LaskaKit-ESP32-S3-DEVKit…`).
@@ -133,6 +137,12 @@ Board **ESP32S3 Dev Module**, in the *Tools* menu:
 
 Leave *USB CDC On Boot* **Disabled**; the log goes to both UART and native USB. The flash size must match the board:
 firmware built for 16 MB does not start on an 8 MB board and keeps restarting (`Detected size(8192k) smaller than the size in the binary image header`).
+
+**Classic ESP32 (lite build):** board **ESP32 Dev Module**, *Flash Size* **4MB (32Mb)**, *Partition Scheme*
+**Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)** (two slots, so the update over the web works). The lite build switches
+on by itself (`FAIRY_LITE` in `config.h`) and does not need the PNGdec library. The web page drops the Aircraft and Radar tabs,
+the weather forecast and the Aircraft, Radar and Forecast screens; the page header shows "lite" after the version.
+The time comes from NTP only (UDP port 123). To try the lite build on an ESP32-S3 add `-DFAIRY_LITE=1` to `build_opt.h`.
 
 Update over the web: *Sketch → Export Compiled Binary*, then upload the `.bin` on the web page under *System → Firmware update*.
 

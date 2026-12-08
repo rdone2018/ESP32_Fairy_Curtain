@@ -204,6 +204,7 @@ Screen chooseScreen(const SkyData::State& s, const Settings::Values& cfg,
   // "Display off at night" applies in every mode
   if (s_night && cfg.nightAction == 1) return Screen::Off;
 
+  if (!Station::modeAvailable(s_mode)) return autoScreen(s, cfg, now);   // lite build
   switch (s_mode) {
     case Station::Mode::Clock:    return Screen::Clock;
     case Station::Mode::Plane:    return Screen::Plane;
@@ -232,6 +233,7 @@ void begin() {
   }
   const Settings::Values cfg = Settings::get();
   s_mode = (cfg.screenMode < Station::MODE_COUNT) ? (Station::Mode)cfg.screenMode : Station::Mode::Auto;
+  if (!modeAvailable(s_mode)) s_mode = Station::Mode::Auto;   // saved by a full build
   DEBUG_LOG("STAT", "Screen mode %s (saved)", modeName(s_mode));
   TimeSync::begin(cfg.timeZone);
   if (!SkyData::begin()) return;
@@ -424,7 +426,18 @@ void setMode(Mode m) {
 }
 
 void cycleMode() {
-  setMode((Mode)(((uint8_t)s_mode + 1) % MODE_COUNT));
+  uint8_t m = (uint8_t)s_mode;
+  do { m = (m + 1) % MODE_COUNT; } while (!modeAvailable((Mode)m));
+  setMode((Mode)m);
+}
+
+bool modeAvailable(Mode m) {
+#if FAIRY_LITE
+  return m == Mode::Auto || m == Mode::Clock || m == Mode::Rotate || m == Mode::Motif;
+#else
+  (void)m;
+  return true;                                   // radar without PSRAM: see chooseScreen()
+#endif
 }
 
 Mode mode() { return s_mode; }

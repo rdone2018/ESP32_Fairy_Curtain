@@ -108,7 +108,8 @@ void handleStatus() {
   doc["screen"] = Station::screenNameNow();
   doc["mode"]   = Station::modeName(Station::mode());
   doc["night"]  = Station::nightNow();
-  doc["fw"]     = FW_NAME " " FW_VERSION;
+  doc["fw"]     = FW_NAME " " FW_VERSION FW_EDITION;
+  doc["lite"]   = FAIRY_LITE != 0;            // no aircraft, forecast, radar
   doc["heap"]    = ESP.getFreeHeap();
   doc["heapMax"] = ESP.getMaxAllocHeap();
   doc["uptime"]  = millis() / 1000;
@@ -217,17 +218,21 @@ void handleMode() {
   JsonDocument doc;
   if (!readBody(doc)) return;
   const char* m = doc["mode"] | "";
-  if      (!strcmp(m, "AUTO"))  Station::setMode(Station::Mode::Auto);
-  else if (!strcmp(m, "CLOCK")) Station::setMode(Station::Mode::Clock);
-  else if (!strcmp(m, "PLANE")) Station::setMode(Station::Mode::Plane);
-  else if (!strcmp(m, "RADAR")) {
-    if (!Fetcher::radarAvailable()) { sendError("no radar on this board (no PSRAM)"); return; }
-    Station::setMode(Station::Mode::Radar);
-  }
-  else if (!strcmp(m, "FORECAST")) Station::setMode(Station::Mode::Forecast);
-  else if (!strcmp(m, "ROTATE"))   Station::setMode(Station::Mode::Rotate);
-  else if (!strcmp(m, "MOTIF"))    Station::setMode(Station::Mode::Motif);
+  Station::Mode mode;
+  if      (!strcmp(m, "AUTO"))     mode = Station::Mode::Auto;
+  else if (!strcmp(m, "CLOCK"))    mode = Station::Mode::Clock;
+  else if (!strcmp(m, "PLANE"))    mode = Station::Mode::Plane;
+  else if (!strcmp(m, "RADAR"))    mode = Station::Mode::Radar;
+  else if (!strcmp(m, "FORECAST")) mode = Station::Mode::Forecast;
+  else if (!strcmp(m, "ROTATE"))   mode = Station::Mode::Rotate;
+  else if (!strcmp(m, "MOTIF"))    mode = Station::Mode::Motif;
   else { sendError("unknown mode"); return; }
+  if (!Station::modeAvailable(mode)) { sendError("not in the lite build"); return; }
+  if (mode == Station::Mode::Radar && !Fetcher::radarAvailable()) {
+    sendError("no radar on this board (no PSRAM)");
+    return;
+  }
+  Station::setMode(mode);
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 

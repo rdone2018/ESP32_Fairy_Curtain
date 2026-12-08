@@ -179,7 +179,7 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
   <div class="row"><label>Barva data</label><select class="col" data-k="dateCol" data-type="int"></select></div>
   <p class="mut">Závěs neumí jas jednotlivých bodů, jen barvu – proto žádné vteřiny ani stíny.</p>
  </div>
- <div class="card"><h2>Předpověď počasí</h2>
+ <div class="card" id="fcCard"><h2>Předpověď počasí</h2>
   <div class="row"><label>Zobrazovat počasí<small>ikona a teplota teď, data Open-Meteo</small></label><input type="checkbox" data-k="fcOn"></div>
   <div class="row"><label>Hodiny mezi předpověďmi<small>sekundy</small></label><input type="number" min="5" max="3600" data-k="fcEvery"></div>
   <div class="row"><label>Předpověď zobrazit na<small>sekundy</small></label><input type="number" min="5" max="600" data-k="fcShow"></div>
@@ -187,7 +187,7 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
 </section>
 
 <section id="s-displej">
- <div class="card"><h2>Automatický režim</h2>
+ <div class="card" id="autoCard"><h2>Automatický režim</h2>
   <div class="row"><label>Letadla<small>když je letadlo v okruhu nebo ve výhledu</small></label><select data-k="autoPlane" data-type="int"><option value="0">ukázat ihned</option><option value="1">ukazovat občas</option><option value="2">nikdy</option></select></div>
   <div class="row"><label>Občas: zobrazit na<small>sekundy</small></label><input type="number" min="10" max="600" data-k="autoPlaneShow"></div>
   <div class="row"><label>Občas: pauza mezi<small>sekundy</small></label><input type="number" min="10" max="3600" data-k="autoPlaneEvery"></div>
@@ -365,7 +365,7 @@ async function status(){try{const s=await api('/api/status');
   ['Radar',r.noPsram?L('nejde – deska nemá přídavnou paměť (PSRAM)','not available – the board has no extra memory (PSRAM)'):r.on?(r.frames?`${SRC[r.src]||''} · ${r.frames} ${L('snímků','frames')}, ${L('poslední','newest')} ${r.newest}`:dl):off],
   [L('Počasí','Weather'),f.on?(f.temp!==undefined?`${L('teď','now')} ${f.temp} °C · ${L('dnes','today')} ${f.todayMax}/${f.todayMin} · ${L('zítra','tomorrow')} ${f.tomorrowMax}/${f.tomorrowMin} °C`:dl):off],
   [L('Déšť v okruhu','Rain nearby'),r.nearby?`${L('ano','yes')} – ${r.nearestKm} km, ${L('až','up to')} ${r.maxDbz} dBZ`:L('ne','no')],
-  [L('Paměť','Memory'),`${Math.round(s.heap/1024)} kB ${L('volné, největší blok','free, largest block')} ${Math.round(s.heapMax/1024)} kB`],[L('Běží','Uptime'),fmtUp(s.uptime)]]);
+  [L('Paměť','Memory'),`${Math.round(s.heap/1024)} kB ${L('volné, největší blok','free, largest block')} ${Math.round(s.heapMax/1024)} kB`],[L('Běží','Uptime'),fmtUp(s.uptime)]].filter((x,i)=>!s.lite||i<2||i>5));
  const c=s.curtain||{},cs=CST[c.state]||[c.state,c.state];
  preview(s.frame);$('#pvt').textContent=(lang=='en'?s.screen:(SCR[s.screen]||s.screen))+' · '+L(cs[0],cs[1]);
  const er=c.error?(CERR[c.error]||[c.error,c.error]):null;
@@ -376,10 +376,13 @@ async function status(){try{const s=await api('/api/status');
   [L('Poslední chyba','Last error'),er?`${L(er[0],er[1])} (${L('před','')} ${c.errorAgo} s${lang=='en'?' ago':''})`:'–']]);
  seenDraw(c);
  const w=s.wifi;kv($('#wst'),[[L('Stav','State'),w.connected?L('připojeno','connected'):(w.ap?L('vlastní síť ','own network ')+w.apSsid:L('připojuji…','connecting…'))],[L('Síť','Network'),w.ssid||'–'],[L('Adresa','Address'),w.connected?`${w.ip} (${cfg.hostname||''}.local)`:'–'],[L('Signál','Signal'),w.connected?w.rssi+' dBm':'–']]);
- $$('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m==s.mode));radarLock(r.noPsram)}catch(e){$('#sub').textContent=L('zařízení neodpovídá','the device does not answer')}}
+ $$('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m==s.mode));radarLock(r.noPsram);liteLock(s.lite)}catch(e){$('#sub').textContent=L('zařízení neodpovídá','the device does not answer')}}
 // Without PSRAM there is no radar: grey out everything that would choose it.
 function radarLock(no){const b=$('#modes [data-m=RADAR]');b.disabled=no;b.title=no?L('Deska nemá přídavnou paměť (PSRAM)','The board has no extra memory (PSRAM)'):'';
  $$('#s-radar [data-k],[data-k=rotRadar],[data-k=rotRadarDry]').forEach(e=>e.disabled=no);$('#radarNo').hidden=!no}
+// Lite build (classic ESP32): no aircraft, radar or forecast - hide them.
+function liteLock(on){on=!!on;$$('nav [data-t=letadla],nav [data-t=radar],#modes [data-m=PLANE],#modes [data-m=RADAR],#modes [data-m=FORECAST],#fcCard,#autoCard').forEach(e=>e.hidden=on);
+ $$('[data-k=rotForecast],[data-k=rotRadar],[data-k=rotRadarDry],[data-k=rotPlane]').forEach(e=>e.closest('.row').hidden=on)}
 function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+' d ':'')+h+' h '+m+' min'}
 $$('#modes button').forEach(b=>b.onclick=async()=>{await post('/api/mode',{mode:b.dataset.m});status()});
 // The list comes from a scan made before the set-up network opened –

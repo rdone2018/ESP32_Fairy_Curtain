@@ -25,8 +25,8 @@ bool begin() {
     DEBUG_LOG("DATA", "ERROR: allocation failed");
     return false;
   }
-  if (!Health::psramUsable()) {           // no radar without PSRAM: no grids either
-    DEBUG_LOG("DATA", "No PSRAM: no radar buffer");
+  if (FAIRY_LITE || !Health::psramUsable()) {   // no radar: no grids either
+    DEBUG_LOG("DATA", "No radar: no radar buffer");
     return true;
   }
   const uint8_t n = RADAR_FRAMES_MAX;

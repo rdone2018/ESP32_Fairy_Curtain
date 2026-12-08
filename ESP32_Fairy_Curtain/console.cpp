@@ -27,7 +27,7 @@ void printHelp() {
 }
 
 void printInfo() {
-  DEBUG_LOG("INFO", "%s %s", FW_NAME, FW_VERSION);
+  DEBUG_LOG("INFO", "%s %s%s", FW_NAME, FW_VERSION, FW_EDITION);
   DEBUG_LOG("INFO", "Chip %s rev %d, %lu MHz",
             ESP.getChipModel(), ESP.getChipRevision(),
             (unsigned long)ESP.getCpuFreqMHz());

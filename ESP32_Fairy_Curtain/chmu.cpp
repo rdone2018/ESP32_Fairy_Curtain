@@ -4,6 +4,10 @@
  *          Image geometry taken from the ČHMÚ data description and
  *          from MeteoPlaneRadar (github.com/petus/MeteoPlaneRadar).
  */
+#include "config.h"
+// Radar needs HTTPS and PNGdec: not in the lite build (see config.h).
+#if !FAIRY_LITE
+
 #include "chmu.h"
 #include "net.h"
 #include "debug.h"
@@ -569,3 +573,5 @@ uint8_t fetch(uint8_t* grids, uint8_t maxFrames, double homeLat, double homeLon,
 }
 
 }  // namespace CHMU
+
+#endif  // !FAIRY_LITE

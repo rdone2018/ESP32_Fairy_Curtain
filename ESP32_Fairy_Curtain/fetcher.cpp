@@ -18,6 +18,54 @@
 #include <Arduino.h>
 #include <time.h>
 
+#if FAIRY_LITE
+// =============================================================================
+//  Lite build (classic ESP32): no HTTPS at all
+// =============================================================================
+// Aircraft, forecast and radar are left out (see config.h). The task only
+// starts NTP after every WiFi (re)connect; SNTP then keeps the clock right
+// by itself.
+namespace {
+
+constexpr uint32_t    TASK_STACK    = 4 * 1024;
+constexpr UBaseType_t TASK_PRIO     = 1;
+constexpr BaseType_t  TASK_CORE     = 0;
+constexpr uint32_t    NET_SETTLE_MS = 2000;
+
+void task(void*) {
+  bool wasOnline = false;
+  Health::watchThisTask();
+  for (;;) {
+    Health::feed();
+    const bool online = Net::connected() && !WifiSetup::apActive() &&
+                        WifiSetup::connectedForMs() >= NET_SETTLE_MS;
+    if (online && !wasOnline) {
+      configTzTime(Settings::get().timeZone, "pool.ntp.org", "time.google.com");
+      DEBUG_LOG("NET", "NTP started (lite build: no aircraft, forecast or radar)");
+    }
+    wasOnline = online;
+    vTaskDelay(pdMS_TO_TICKS(500));
+  }
+}
+
+}  // namespace
+
+namespace Fetcher {
+
+void begin() {
+  DEBUG_LOG("NET", "Lite build: clock (NTP) and motifs only, free heap %lu B",
+            (unsigned long)ESP.getFreeHeap());
+  xTaskCreatePinnedToCore(task, "fetcher", TASK_STACK, nullptr, TASK_PRIO, nullptr, TASK_CORE);
+}
+
+bool radarAvailable()  { return false; }
+void requestRadar()    {}
+void requestForecast() {}
+
+}  // namespace Fetcher
+
+#else  // !FAIRY_LITE
+
 namespace {
 
 constexpr uint32_t    TASK_STACK = 16 * 1024;   // TLS handshake + JSON need a roomy stack
@@ -231,3 +279,5 @@ void requestForecast() {
 }
 
 }  // namespace Fetcher
+
+#endif  // FAIRY_LITE

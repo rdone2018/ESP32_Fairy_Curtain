@@ -147,6 +147,12 @@ void sanitize(Values& v) {
   if (v.brightNight < 1 || v.brightNight > 100) v.brightNight = d.brightNight;
   if (v.radarFrames < 1 || v.radarFrames > RADAR_FRAMES_MAX) v.radarFrames = d.radarFrames;
   if (v.motifCycleS < 10 || v.motifCycleS > 3600) v.motifCycleS = d.motifCycleS;
+#if FAIRY_LITE
+  // Lite build: nothing downloads over HTTPS, so these stay off.
+  v.planeEnabled    = false;
+  v.radarEnabled    = false;
+  v.forecastEnabled = false;
+#endif
 }
 
 }  // namespace
@@ -185,7 +191,9 @@ Values get() {
   return v;
 }
 
-void set(const Values& v) {
+void set(const Values& in) {
+  Values v = in;
+  sanitize(v);
   xSemaphoreTake(s_mutex, portMAX_DELAY);
   s_values = v;
   xSemaphoreGive(s_mutex);

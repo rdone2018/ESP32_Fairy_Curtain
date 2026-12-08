@@ -2,6 +2,10 @@
  * @file    rainviewer.cpp
  * @brief   RainViewer tiles -> panel radar grids (see rainviewer.h).
  */
+#include "config.h"
+// Radar needs HTTPS and PNGdec: not in the lite build (see config.h).
+#if !FAIRY_LITE
+
 #include "rainviewer.h"
 #include "config.h"
 #include "debug.h"
@@ -371,3 +375,5 @@ uint8_t fetch(uint8_t* grids, uint8_t maxFrames, double homeLat, double homeLon,
 }
 
 }  // namespace RainViewer
+
+#endif  // !FAIRY_LITE
