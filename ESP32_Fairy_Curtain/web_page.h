@@ -221,6 +221,7 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
   <div class="row"><label>Název v síti<small>adresa <span id="hn"></span>.local, po restartu</small></label><input type="text" maxlength="31" data-k="hostname"></div>
   <div class="row"><label>Časové pásmo</label><select id="tzsel"></select></div>
   <div class="row"><label>Vlastní (POSIX TZ)</label><input type="text" data-k="tz"></div>
+  <div class="row"><label>NTP server<small>název nebo IP adresa; prázdné = pool.ntp.org</small></label><input type="text" maxlength="63" data-k="ntp" placeholder="pool.ntp.org" autocapitalize="off" spellcheck="false"></div>
  </div>
  <div class="card"><h2>Záloha nastavení</h2>
   <div class="btns"><a class="btn sec" href="/api/export" download="esp32-fairy-curtain-nastaveni.json" style="text-decoration:none">Stáhnout zálohu</a>
@@ -264,7 +265,7 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Střídání obrazovek':'Screen rotation','Radar i bez deště':'Radar also without rain','jinak se bez srážek v okruhu přeskočí':'otherwise skipped when it does not rain nearby','přeskočí se, když žádné neletí':'skipped when there is none',
 'sekundy na obrazovku':'seconds per screen','Jas':'Brightness','Ve dne':'Day','V noci':'At night','Noční režim':'Night mode','Kdy je noc':'When is night','podle času':'by time','od západu do východu slunce':'sunset to sunrise','Od':'From','Do':'To',
 'ztlumit':'dim','vypnout závěs':'curtain off','V noci jen hodiny':'Clock only at night','bez letadel a radaru':'no aircraft and radar',
-'Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)',
+'Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)','název nebo IP adresa; prázdné = pool.ntp.org':'name or IP address; empty = pool.ntp.org',
 'Záloha nastavení':'Settings backup','Stáhnout zálohu':'Download backup','Obnovit ze souboru':'Restore from file','Aktualizace firmwaru':'Firmware update','Soubor .bin z Arduino IDE (Sketch → Export Compiled Binary).':'A .bin file from Arduino IDE (Sketch → Export Compiled Binary).',
 'Nahrát':'Upload','Restart a obnovení':'Restart and reset','Restartovat':'Restart','Tovární nastavení':'Factory reset','Uložit nastavení':'Save settings','Vymyslel a vytvořil':'Designed and made by',
 'Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',

@@ -126,7 +126,24 @@ Values defaults() {
   v.motifId     = 0;
   v.motifCycle  = false;
   v.motifCycleS = DEFAULT_MOTIF_CYCLE_S;
+
+  v.ntpServer[0] = '\0';                       // default servers
   return v;
+}
+
+// NTP server name: letters, digits, '.', '-' and ':' (IPv6) only, like a host
+// name or an IP address. Copies the cleaned name to out; false = invalid.
+bool ntpFromText(const char* t, char* out, size_t cap) {
+  size_t n = 0;
+  for (const char* p = t ? t : ""; *p; p++) {
+    const char c = tolower(*p);
+    if (c == ' ' || c == '\t') continue;       // stray spaces from copy & paste
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == ':')) return false;
+    if (n >= cap - 1) return false;
+    out[n++] = c;
+  }
+  out[n] = '\0';
+  return true;
 }
 
 // Values that may be garbage after a layout change -> back to defaults.
@@ -147,6 +164,12 @@ void sanitize(Values& v) {
   if (v.brightNight < 1 || v.brightNight > 100) v.brightNight = d.brightNight;
   if (v.radarFrames < 1 || v.radarFrames > RADAR_FRAMES_MAX) v.radarFrames = d.radarFrames;
   if (v.motifCycleS < 10 || v.motifCycleS > 3600) v.motifCycleS = d.motifCycleS;
+  // Older layouts end before ntpServer: padding bytes there -> default servers
+  v.ntpServer[sizeof(v.ntpServer) - 1] = '\0';
+  {
+    char tmp[sizeof(v.ntpServer)];
+    if (!ntpFromText(v.ntpServer, tmp, sizeof(tmp))) v.ntpServer[0] = '\0';
+  }
 }
 
 }  // namespace
@@ -329,6 +352,8 @@ void toJson(const Values& v, JsonObject o) {
   o["motifId"]     = v.motifId;
   o["motifCycle"]  = v.motifCycle;
   o["motifCycleS"] = v.motifCycleS;
+
+  o["ntp"] = v.ntpServer;
 }
 
 void fromJson(JsonObjectConst j, Values& v) {
@@ -412,6 +437,11 @@ void fromJson(JsonObjectConst j, Values& v) {
   if (j["motifId"].is<int>())     v.motifId     = clampT(j["motifId"].as<int>(), 0, 999);
   if (j["motifCycle"].is<bool>()) v.motifCycle  = j["motifCycle"];
   if (j["motifCycleS"].is<int>()) v.motifCycleS = clampT(j["motifCycleS"].as<int>(), 10, 3600);
+
+  if (j["ntp"].is<const char*>()) {            // "" = default servers; invalid = unchanged
+    char n[sizeof(v.ntpServer)];
+    if (ntpFromText(j["ntp"].as<const char*>(), n, sizeof(n))) copyStr(v.ntpServer, sizeof(v.ntpServer), n);
+  }
 }
 
 }  // namespace Settings

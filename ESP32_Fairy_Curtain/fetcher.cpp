@@ -18,6 +18,35 @@
 #include <Arduino.h>
 #include <time.h>
 
+// =============================================================================
+//  NTP
+// =============================================================================
+namespace {
+
+volatile bool s_ntpRequested = false;          // NTP server changed in the settings
+// SNTP keeps the pointers to the server names, so the names live here.
+char s_ntpServer[sizeof(Settings::Values::ntpServer)] = "";
+
+// (Re)start SNTP: the own server first (if set), the public ones as fall-back.
+void startNtp() {
+  s_ntpRequested = false;
+  const Settings::Values cfg = Settings::get();
+  memcpy(s_ntpServer, cfg.ntpServer, sizeof(s_ntpServer));
+  if (s_ntpServer[0]) {
+    configTzTime(cfg.timeZone, s_ntpServer, "pool.ntp.org", "time.google.com");
+    DEBUG_LOG("NET", "NTP: %s (pool.ntp.org, time.google.com as fall-back)", s_ntpServer);
+  } else {
+    configTzTime(cfg.timeZone, "pool.ntp.org", "time.google.com");
+    DEBUG_LOG("NET", "NTP: pool.ntp.org, time.google.com");
+  }
+}
+
+}  // namespace
+
+namespace Fetcher {
+void requestNtp() { s_ntpRequested = true; }
+}
+
 namespace {
 
 constexpr uint32_t    TASK_STACK = 16 * 1024;   // TLS handshake + JSON need a roomy stack
@@ -113,11 +142,12 @@ void task(void*) {
       wasOnline = true;
       // NTP as well: the clock then works even when every HTTPS request fails
       // (the HTTP "Date" header was the only time source before).
-      configTzTime(Settings::get().timeZone, "pool.ntp.org", "time.google.com");
+      startNtp();
       s_firstPlane = true;
       s_radarRequested = true;
       s_forecastRequested = true;
     }
+    if (s_ntpRequested) startNtp();              // NTP server changed
 
     const Settings::Values cfg = Settings::get();
     const uint32_t now = millis();

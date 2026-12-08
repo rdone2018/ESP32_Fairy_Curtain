@@ -81,6 +81,8 @@ namespace Settings {
     uint16_t motifId;             // Motifs id shown on the motif screen
     bool     motifCycle;          // go through all motifs in turn
     uint16_t motifCycleS;         // seconds per motif when cycling
+    // Time (added later – new fields always at the end)
+    char     ntpServer[64];       // own NTP server, "" = pool.ntp.org + time.google.com
   };
 
   /// Load from flash (defaults when empty or from another layout).
