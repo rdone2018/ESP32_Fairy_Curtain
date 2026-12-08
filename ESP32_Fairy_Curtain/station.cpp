@@ -307,6 +307,7 @@ void update() {
   key = mix(key, cfg.clockColor | cfg.dateColor << 8 | cfg.planeColor << 16 |
                  (cfg.clockDate ? 1u << 24 : 0) | (cfg.planeColorAlt ? 1u << 25 : 0) |
                  (cfg.radarBorder ? 1u << 26 : 0));
+  key = mix(key, cfg.dateFormat);
   switch (s_screen) {
     case Screen::Setup:
     case Screen::Connecting:

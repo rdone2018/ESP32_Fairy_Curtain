@@ -83,6 +83,7 @@ namespace Settings {
     uint16_t motifCycleS;         // seconds per motif when cycling
     // Time (added later – new fields always at the end)
     char     ntpServer[64];       // own NTP server, "" = pool.ntp.org + time.google.com
+    uint8_t  dateFormat;          // date under the clock, 0..DATE_FMT_COUNT-1 (config.h)
   };
 
   /// Load from flash (defaults when empty or from another layout).

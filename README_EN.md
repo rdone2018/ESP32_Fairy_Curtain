@@ -22,6 +22,7 @@ for the classic ESP32. It adds:
 | **Deleting Christmas motifs** | Motifs from the Christmas library can be deleted (they are hidden, the pixel art stays in the firmware). **Restore deleted motifs** brings them back. The last remaining motif cannot be deleted. |
 | **Editing Christmas motifs directly** | "Edit" opens a Christmas motif in the editor and "Save" overwrites it (no copy in My motifs). Edited motifs show ✎, the **Original** button puts the original picture back. "PF <year>" is drawn live, so only a copy of it can be edited. |
 | **Custom NTP server** | *System → Device → NTP server*: name or IP address of your own time server (e.g. the router, on a network that blocks public NTP). Used right after saving; pool.ntp.org and time.google.com stay as fall-back. Empty = public servers only. |
+| **Date format** | *Clock & weather → Clock → Date format*: the date under the time as 8.12, 8.12., 08.12, 08:12, 08/12, 12/08 (MM/DD) or 08-12. A year does not fit into 20 points. |
 
 The ready-made files in [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) are from the original and do not
 include these changes: build the firmware yourself (see [Building it yourself](#building-it-yourself-arduino-ide)).
@@ -32,7 +33,7 @@ include these changes: build the firmware yourself (see [Building it yourself](#
 
 | Screen | On the curtain |
 |--------|----------------|
-| Clock | HH:MM in large digits, date below (optional), selectable colours |
+| Clock | HH:MM in large digits, date below (optional, selectable format), selectable colours |
 | Aircraft | plane icon rotated to its heading (north up), colour by altitude: red < 1 km, orange, yellow, green, cyan > 9 km |
 | Weather | icon (sun, moon, clouds, rain, snow, thunderstorm, fog) and temperature coloured by value |
 | Radar | 20 × 20 crop around your location (about 120 × 120 km) in ČHMÚ colours, white dot = you, pink = Czech border. ČHMÚ for the Czech Republic, RainViewer for the rest of the world. **Boards with PSRAM only.** |
