@@ -26,8 +26,8 @@ static const char WEB_PAGE[] PROGMEM = R"HTML(<!doctype html>
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
 header{padding:14px 16px 0;max-width:760px;margin:auto}h1{font-size:20px;margin:0 0 2px;font-weight:600}
 #sub{color:var(--mut);font-size:13px}
-nav{display:flex;gap:4px;overflow-x:auto;padding:12px 16px;max-width:760px;margin:auto;scrollbar-width:none}
-nav button{flex:none;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:7px 12px;border-radius:999px;font:inherit;cursor:pointer}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:12px 16px;max-width:760px;margin:auto}
+nav button{flex:1 1 auto;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:6px 8px;border-radius:999px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap;text-align:center}
 nav button.on{background:var(--ac);border-color:var(--ac);color:#fff}
 main{max-width:760px;margin:auto;padding:0 16px 40px}
 section{display:none}section.on{display:block}
