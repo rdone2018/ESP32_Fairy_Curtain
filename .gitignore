@@ -1,0 +1,6 @@
+# Arduino IDE "Export Compiled Binary" output
+build/
+
+# IDE project files
+.project
+.vscode/
