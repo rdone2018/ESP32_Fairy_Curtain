@@ -11,7 +11,7 @@ the [LED_Matrix_Panel](https://github.com/petus/LED_Matrix_Panel) project.
 
 ## Changes from the original
 
-This version ([rdone2018/ESP32_Fairy_Curtain-s3-](https://github.com/rdone2018/ESP32_Fairy_Curtain-s3-)) is based on
+This version ([rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_Fairy_Curtain)) is based on
 [petus/ESP32_Fairy_Curtain](https://github.com/petus/ESP32_Fairy_Curtain). It adds:
 
 | Change | What it does |
