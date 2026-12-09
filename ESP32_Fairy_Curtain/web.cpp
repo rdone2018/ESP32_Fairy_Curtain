@@ -400,6 +400,14 @@ void handleCurtainSelect() {
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 
+// {addr, add: true|false} - parallel control list
+void handleCurtainGroup() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  if (!FairyBle::groupSet(doc["addr"] | "", doc["add"] | true)) { sendError("invalid address or list full"); return; }
+  sendConfig();                                  // the page takes the new list from it
+}
+
 void handleExport() {
   JsonDocument doc;
   doc["device"]  = FW_NAME;
@@ -501,6 +509,7 @@ void begin() {
   s_srv.on("/api/curtain/forget",    HTTP_POST, handleCurtainForget);
   s_srv.on("/api/curtain/scan",      HTTP_POST, handleCurtainScan);
   s_srv.on("/api/curtain/select",    HTTP_POST, handleCurtainSelect);
+  s_srv.on("/api/curtain/group",     HTTP_POST, handleCurtainGroup);
   s_srv.on("/api/export",      HTTP_GET,  handleExport);
   s_srv.on("/api/import",      HTTP_POST, handleImport);
   s_srv.on("/api/reboot",      HTTP_POST, handleReboot);

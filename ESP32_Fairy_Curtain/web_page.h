@@ -43,7 +43,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}[hidden]{display:none!important}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}.kv b{font-weight:500;color:var(--mut)}
 .list div{padding:8px 0;border-top:1px solid var(--ln);cursor:pointer}.list div:first-child{border-top:0}
-#seen div{display:flex;align-items:center;gap:10px;cursor:default}#seen div>span:first-child{flex:1}#seen .btn{padding:6px 12px}
+#seen div,#grp div{display:flex;align-items:center;gap:10px;cursor:default}#seen div>span:first-child,#grp div>span:first-child{flex:1}#seen .btn,#grp .btn{padding:6px 12px}
 .tag{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--ac);color:#fff}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:9px;opacity:0;transition:.3s;pointer-events:none}
 #toast.on{opacity:1}.mut{color:var(--mut);font-size:13px}
@@ -84,6 +84,9 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
   <p class="mut">Je-li v dosahu více závěsů, vyber ten, který se má ovládat. Volba se zapamatuje.</p>
   <div class="list" id="seen"></div><p class="mut" id="seenAge"></p>
   <div class="btns"><button class="btn sec" id="scanBtn" onclick="curtainScan()">Hledat závěsy</button></div></div>
+ <div class="card"><h2>Paralelní ovládání</h2>
+  <p class="mut">Závěsy ve skupině ukazují stejný obrázek. ESP32 se připojí k prvnímu, pošle obrázek, odpojí se a pokračuje dalším, dokola. Přidejte je tlačítkem + Skupina v seznamu nalezených závěsů (nejvýš 6).</p>
+  <div class="list" id="grp"></div></div>
  <div class="card"><h2>Závěs</h2>
   <div class="row"><label>Ovládat závěs<small>vypnuto = Bluetooth se uvolní pro aplikaci Hello Fairy</small></label><input type="checkbox" data-k="fairyOn"></div>
   <div class="row"><label>Adresa závěsu<small>prázdné = první nalezený „Hello Fairy“, pak se zapamatuje</small></label><input type="text" maxlength="17" placeholder="be:29:75:01:12:4d" data-k="fairyMac"></div>
@@ -270,7 +273,7 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)','Formát data':'Date format','den a měsíc, rok se na šířku 20 bodů nevejde':'day and month, a year does not fit into 20 points','název nebo IP adresa; prázdné = pool.ntp.org':'name or IP address; empty = pool.ntp.org',
 'Záloha nastavení':'Settings backup','Stáhnout zálohu':'Download backup','Obnovit ze souboru':'Restore from file','Aktualizace firmwaru':'Firmware update','Soubor .bin z Arduino IDE (Sketch → Export Compiled Binary).':'A .bin file from Arduino IDE (Sketch → Export Compiled Binary).',
 'Nahrát':'Upload','Restart a obnovení':'Restart and reset','Restartovat':'Restart','Tovární nastavení':'Factory reset','Uložit nastavení':'Save settings','Vymyslel a vytvořil':'Designed and made by',
-'Vypnout závěs':'Turn off curtain','Zapnout závěs':'Turn on curtain','Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',
+'Paralelní ovládání':'Parallel control','Závěsy ve skupině ukazují stejný obrázek. ESP32 se připojí k prvnímu, pošle obrázek, odpojí se a pokračuje dalším, dokola. Přidejte je tlačítkem + Skupina v seznamu nalezených závěsů (nejvýš 6).':'The curtains in the group show the same picture. The ESP32 connects to the first one, sends the picture, disconnects and goes on with the next one, round and round. Add them with the + Group button in the list of found curtains (6 at most).','Vypnout závěs':'Turn off curtain','Zapnout závěs':'Turn on curtain','Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',
 'Střední Evropa (Praha)':'Central Europe (Prague)',
 'Na závěsu':'On the curtain','Závěs':'Curtain','Bluetooth spojení':'Bluetooth link','Nalezené závěsy':'Curtains found','Hledat závěsy':'Search for curtains',
 'Je-li v dosahu více závěsů, vyber ten, který se má ovládat. Volba se zapamatuje.':'With more curtains in range, choose the one to control. The choice is remembered.','Testovací obrázek':'Test picture','Znovu připojit':'Reconnect','Zapomenout závěs':'Forget the curtain',
@@ -308,7 +311,7 @@ let cfg={};
 const SCR={'clock':'hodiny','aircraft':'letadlo','radar':'radar','setup AP':'nastavení WiFi','connecting':'připojování','IP address':'IP adresa','off (night)':'vypnuto (noc)','off':'vypnuto','forecast':'předpověď','test':'test','motif':'motiv','editor':'editor'};
 const COLS=[[255,'bílá'],[0,'červená'],[15,'oranžová'],[30,'žlutá'],[60,'zelená'],[90,'tyrkysová'],[120,'modrá'],[140,'fialová'],[160,'růžová']];
 $$('select.col').forEach(e=>e.innerHTML=COLS.map(([v,n])=>`<option value="${v}">${n}</option>`).join(''));
-const CST={disabled:['vypnuto','disabled'],idle:['čeká na první obrázek','waiting for the first picture'],scanning:['hledám závěs…','searching…'],connecting:['připojuji…','connecting…'],ready:['připojeno','connected'],sending:['posílám obrázek…','sending a picture…'],backoff:['čekám na další pokus','waiting for the next attempt']};
+const CST={disabled:['vypnuto','disabled'],idle:['čeká na první obrázek','waiting for the first picture'],scanning:['hledám závěs…','searching…'],connecting:['připojuji…','connecting…'],ready:['připojeno','connected'],sending:['posílám obrázek…','sending a picture…'],backoff:['čekám na další pokus','waiting for the next attempt'],group:['skupina – vše odesláno','group – all up to date']};
 const CERR={notFound:['závěs nenalezen – je zapnutý? není připojený telefon s aplikací?','curtain not found – is it on? is a phone with the app connected?'],connect:['připojení selhalo','connection failed'],mtu:['malé MTU – obrázek se nevejde','MTU too small for a picture'],service:['zařízení není Hello Fairy','the device is not a Hello Fairy'],subscribe:['nelze zapnout odpovědi','notifications failed'],write:['posílání obrázku přerušeno','picture upload interrupted'],noAck:['závěs nepotvrdil příkaz','the curtain did not confirm'],ping:['závěs neodpovídá','the curtain does not answer'],disconnected:['spojení se přerušilo','the link dropped']};
 // Curtain colour byte -> CSS colour (0..180 = hue/2, 255 white, 254 off)
 const pxCss=c=>c==255?'#fff':c==254?'#1d1f23':`hsl(${c*2},100%,55%)`;
@@ -318,10 +321,19 @@ function preview(hex){const cv=$('#pv'),g=cv.getContext('2d'),n=20,d=cv.width/n;
 async function chooseCurtain(a){try{await api('/api/curtain/select',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({addr:a})});
  cfg.fairyMac=a;$('[data-k=fairyMac]').value=a;cfg.fairyOn=true;$('[data-k=fairyOn]').checked=true;toast(L('Přepínám na závěs ','Switching to curtain ')+a);status()}catch(e){toast(L('Chyba: ','Error: ')+e.message)}}
 async function curtainScan(){await post('/api/curtain/scan');setTimeout(status,300)}
+async function groupSet(a,add){try{cfg=await api('/api/curtain/group',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({addr:a,add})});
+ toast(add?L('Přidáno do skupiny','Added to the group'):L('Odebráno ze skupiny','Removed from the group'));status()}catch(e){toast(L('Chyba: ','Error: ')+e.message)}}
+function groupDraw(c){const g=c.group||[],esc=t=>String(t||'?').replace(/[<&"']/g,'');
+ $('#grp').innerHTML=g.length?g.map(d=>{const er=d.error?(CERR[d.error]||[d.error,d.error]):null;
+  const st=!d.found?L('nenalezen, hledám…','not found, searching…'):d.upToDate?L('aktuální','up to date')+(d.okAgo!==undefined?` · ${L('před','')} ${d.okAgo} s${lang=='en'?' ago':''}`:''):er?L('chyba: ','error: ')+L(er[0],er[1]):L('čeká na odeslání','waiting to be sent');
+  return `<div><span>${esc(d.name||'Hello Fairy')} <span class="mut">${esc(d.addr)}${d.found?' · '+d.rssi+' dBm':''}</span><br><span class="mut">${st}</span></span><button class="btn bad" onclick="groupSet('${esc(d.addr)}',false)">${L('Odebrat','Remove')}</button></div>`}).join('')
+  :`<div class="mut">${L('prázdná – ovládá se jeden závěs','empty – one curtain is controlled')}</div>`}
 function seenDraw(c){const on=['ready','sending'].includes(c.state),sel=(cfg.fairyMac||'').toLowerCase(),esc=t=>String(t||'?').replace(/[<&"']/g,'');
- const l=c.seen||[];$('#seen').innerHTML=l.length?l.map(d=>{const a=d.addr.toLowerCase(),cur=on&&a==(c.addr||'').toLowerCase();
-  return `<div><span>${esc(d.name)} <span class="mut">${esc(d.addr)} · ${d.rssi} dBm</span></span>`+(cur?`<span class="tag">${L('připojeno','connected')}</span>`:
-  `<button class="btn${a==sel?' sec':''}" onclick="chooseCurtain('${esc(d.addr)}')">${a==sel?L('Připojit','Connect'):L('Přepnout','Switch')}</button>`)+'</div>'}).join('')
+ const grp=(cfg.fairyGroup||[]).map(x=>x.toLowerCase()),gm=grp.length>0;
+ const l=c.seen||[];$('#seen').innerHTML=l.length?l.map(d=>{const a=d.addr.toLowerCase(),cur=!gm&&on&&a==(c.addr||'').toLowerCase(),inG=grp.includes(a);
+  return `<div><span>${esc(d.name)} <span class="mut">${esc(d.addr)} · ${d.rssi} dBm</span></span>`+(gm?'':cur?`<span class="tag">${L('připojeno','connected')}</span>`:
+  `<button class="btn${a==sel?' sec':''}" onclick="chooseCurtain('${esc(d.addr)}')">${a==sel?L('Připojit','Connect'):L('Přepnout','Switch')}</button>`)+
+  `<button class="btn sec" onclick="groupSet('${esc(d.addr)}',${!inG})">${inG?'− ':'+ '}${L('Skupina','Group')}</button></div>`}).join('')
   :`<div class="mut">${L('zatím žádný závěs nenalezen','no curtain found yet')}</div>`;
  $('#seenAge').textContent=c.scanning?L('hledám…','searching…'):(c.scanAgo!==undefined?L('hledáno před ','searched ')+fmtAgo(c.scanAgo)+(lang=='en'?' ago':''):'');
  $('#scanBtn').disabled=!!c.scanning||c.state=='scanning'||c.state=='connecting'}
@@ -377,7 +389,7 @@ async function status(){try{const s=await api('/api/status');
   ['MTU',c.mtu||'–'],[L('Obrázky','Pictures'),`${c.uploads||0} ${L('odesláno','sent')}`+(c.uploadFails?`, ${c.uploadFails} ${L('přerušeno','interrupted')}`:'')+(c.lastUploadAgo!==undefined?` · ${L('poslední před','last')} ${c.lastUploadAgo} s (${(c.lastUploadMs/1000).toFixed(1)} s)`:'')],
   [L('Napájení','Power'),(c.power?L('zapnuto','on'):L('vypnuto','off'))+` · ${L('jas','brightness')} ${c.bright} %`],
   [L('Poslední chyba','Last error'),er?`${L(er[0],er[1])} (${L('před','')} ${c.errorAgo} s${lang=='en'?' ago':''})`:'–']]);
- seenDraw(c);
+ seenDraw(c);groupDraw(c);
  const w=s.wifi;kv($('#wst'),[[L('Stav','State'),w.connected?L('připojeno','connected'):(w.ap?L('vlastní síť ','own network ')+w.apSsid:L('připojuji…','connecting…'))],[L('Síť','Network'),w.ssid||'–'],[L('Adresa','Address'),w.connected?`${w.ip} (${cfg.hostname||''}.local)`:'–'],[L('Signál','Signal'),w.connected?w.rssi+' dBm':'–']]);
  pwrOff=!!s.off;const pb=$('#pwr');pb.textContent=pwrOff?L('Zapnout závěs','Turn on curtain'):L('Vypnout závěs','Turn off curtain');pb.className='btn'+(pwrOff?'':' bad');
  $$('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m==s.mode));radarLock(r.noPsram);liteLock(s.lite)}catch(e){$('#sub').textContent=L('zařízení neodpovídá','the device does not answer')}}

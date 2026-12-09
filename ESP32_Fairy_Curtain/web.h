@@ -24,6 +24,7 @@
  *   POST /api/curtain/forget     forget the remembered curtain (take the first one found)
  *   POST /api/curtain/scan       look for curtains now (link stays up), list in status "seen"
  *   POST /api/curtain/select     {addr} – switch to that curtain (remembered) and connect
+ *   POST /api/curtain/group      {addr, add} – add / remove a curtain for parallel control
  *   GET  /api/export       settings as a downloadable file
  *   POST /api/import       settings from such a file
  *   POST /api/reboot       restart

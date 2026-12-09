@@ -18,6 +18,9 @@
 
 namespace Settings {
 
+  /// Curtains controlled together (parallel control), see fairy_ble.h.
+  constexpr uint8_t GROUP_MAX = 6;
+
   struct Values {
     // Device
     char     hostname[32];
@@ -84,7 +87,13 @@ namespace Settings {
     // Time (added later – new fields always at the end)
     char     ntpServer[64];       // own NTP server, "" = pool.ntp.org + time.google.com
     uint8_t  dateFormat;          // date under the clock, 0..DATE_FMT_COUNT-1 (config.h)
+    // Parallel control: these curtains get the same picture, one after the
+    // other (connect, send, disconnect). All empty = only fairyMac, link kept.
+    char     fairyGroup[GROUP_MAX][18];
   };
+
+  /// Number of curtains in the parallel control list (entries are packed).
+  uint8_t groupCount(const Values& v);
 
   /// Load from flash (defaults when empty or from another layout).
   void begin();

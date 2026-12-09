@@ -129,7 +129,33 @@ Values defaults() {
 
   v.ntpServer[0] = '\0';                       // default servers
   v.dateFormat   = DEFAULT_DATE_FORMAT;
+  for (auto& g : v.fairyGroup) g[0] = '\0';   // no parallel control
   return v;
+}
+
+// "aa:bb:cc:dd:ee:ff", lower case (as stored)
+bool storedMac(const char* m) {
+  for (int i = 0; i < 17; i++) {
+    const char c = m[i];
+    if (i % 3 == 2) { if (c != ':') return false; }
+    else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+  }
+  return m[17] == '\0';
+}
+
+// Group list: valid addresses only, no duplicates, packed to the front.
+void packGroup(Values& v) {
+  char out[GROUP_MAX][18] = {};
+  uint8_t n = 0;
+  for (uint8_t k = 0; k < GROUP_MAX; k++) {
+    char* a = v.fairyGroup[k];
+    a[17] = '\0';
+    if (!storedMac(a)) continue;
+    bool dup = false;
+    for (uint8_t i = 0; i < n; i++) dup |= strcmp(out[i], a) == 0;
+    if (!dup) memcpy(out[n++], a, 18);
+  }
+  memcpy(v.fairyGroup, out, sizeof(out));
 }
 
 // NTP server name: letters, digits, '.', '-' and ':' (IPv6) only, like a host
@@ -172,6 +198,7 @@ void sanitize(Values& v) {
     if (!ntpFromText(v.ntpServer, tmp, sizeof(tmp))) v.ntpServer[0] = '\0';
   }
   if (v.dateFormat >= DATE_FMT_COUNT) v.dateFormat = d.dateFormat;
+  packGroup(v);                                // older layouts: padding bytes -> empty
 #if FAIRY_LITE
   // Lite build: nothing downloads over HTTPS, so these stay off.
   v.planeEnabled    = false;
@@ -214,6 +241,12 @@ Values get() {
   const Values v = s_values;
   xSemaphoreGive(s_mutex);
   return v;
+}
+
+uint8_t groupCount(const Values& v) {
+  uint8_t n = 0;
+  while (n < GROUP_MAX && v.fairyGroup[n][0]) n++;
+  return n;
 }
 
 void set(const Values& in) {
@@ -365,6 +398,8 @@ void toJson(const Values& v, JsonObject o) {
 
   o["ntp"] = v.ntpServer;
   o["dateFmt"] = v.dateFormat;
+  JsonArray g = o["fairyGroup"].to<JsonArray>();
+  for (uint8_t k = 0; k < groupCount(v); k++) g.add(String(v.fairyGroup[k]));
 }
 
 void fromJson(JsonObjectConst j, Values& v) {
@@ -437,6 +472,13 @@ void fromJson(JsonObjectConst j, Values& v) {
 
   if (j["fairyOn"].is<bool>())  v.fairyEnabled = j["fairyOn"];
   if (j["fairyMac"].is<const char*>()) macFromText(j["fairyMac"].as<const char*>(), v.fairyMac);
+  if (j["fairyGroup"].is<JsonArrayConst>()) {           // whole list (import, API)
+    char g[GROUP_MAX][18] = {};
+    uint8_t n = 0;
+    for (JsonVariantConst a : j["fairyGroup"].as<JsonArrayConst>())
+      if (n < GROUP_MAX && a.is<const char*>() && macFromText(a.as<const char*>(), g[n]) && g[n][0]) n++;
+    memcpy(v.fairyGroup, g, sizeof(g));                 // set() packs and removes duplicates
+  }
   if (j["fairyRot"].is<int>()) {
     const int r = j["fairyRot"].as<int>();
     if (r == 0 || r == 90 || r == 180 || r == 270) v.fairyRotation = r;

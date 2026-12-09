@@ -120,6 +120,11 @@
 #define FAIRY_PING_FAILS_MAX     3
 // Smallest pause between two pictures (one upload takes ~3.5 s anyway)
 #define FAIRY_MIN_FRAME_GAP_MS   1000
+// Parallel control (several curtains, one link at a time): curtains not seen
+// yet are looked for again this often; failed curtains wait 2, 4 … 60 s.
+#define FAIRY_GROUP_RESCAN_MS    30000
+// Failed connects in a row before a group curtain is looked for again by scan
+#define FAIRY_GROUP_FAILS_RESCAN 3
 
 // =============================================================================
 //  Access point for the first set-up (open network, no password)

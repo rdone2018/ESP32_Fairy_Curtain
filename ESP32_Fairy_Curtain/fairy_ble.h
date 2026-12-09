@@ -20,6 +20,11 @@
  *   - a picture that failed half way is never "assumed" shown: it is sent
  *     completely again after the reconnect
  *
+ *
+ * Parallel control (settings fairyGroup not empty): no link is kept. The
+ * curtains are visited one after the other – connect, send what changed,
+ * disconnect – so all of them show the same picture (see groupSet()).
+ *
  * Protocol: github.com/nzrutman/hello_fairy_ble (PROTOCOL.md) – thanks!
  */
 #pragma once
@@ -38,6 +43,7 @@ namespace FairyBle {
     Ready,          // connected, picture up to date
     Sending,        // picture upload running
     Backoff,        // error, waiting before the next attempt
+    Group,          // parallel control: every curtain up to date, no link open
   };
 
   /// Start the Bluetooth stack and the task. Call once in setup().
@@ -63,6 +69,13 @@ namespace FairyBle {
   /// Switch to another curtain ("aa:bb:cc:dd:ee:ff"): remember it, close the
   /// link and connect to it. false = not a valid address.
   bool switchTo(const char* addr);
+
+  /// Parallel control: add / remove a curtain ("aa:bb:cc:dd:ee:ff"). With at
+  /// least one curtain in the list the task visits them in turn: connect,
+  /// send power / picture / brightness, disconnect, next one. Adding the first
+  /// one keeps the curtain controlled so far in the list. false = invalid
+  /// address or list full (Settings::GROUP_MAX).
+  bool groupSet(const char* addr, bool add);
 
   /// Switch to the next curtain of the last scan (Serial console).
   /// false = no other curtain seen.
