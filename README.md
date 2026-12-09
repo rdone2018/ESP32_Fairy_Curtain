@@ -22,6 +22,7 @@ Tato verze ([rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_F
 | **Lite verze pro klasické ESP32** | Na klasickém ESP32 (např. ESP32-WROOM-32, 4 MB) se firmware sám přeloží jako lite: motivy, editor a hodiny (NTP), bez letadel, počasí a radaru – nic přes HTTPS, aby stačila RAM. Web tyto části skryje. Nastavení desky je v [Vlastním překladu](#vlastní-překlad-arduino-ide). |
 | **Vlastní NTP server** | *Systém → Zařízení → NTP server*: název nebo IP adresa vlastního časového serveru (např. router v síti, kde je veřejné NTP blokované). Použije se hned po uložení; pool.ntp.org a time.google.com zůstávají jako záloha. Prázdné = jen veřejné servery. |
 | **Formát data** | *Hodiny a počasí → Hodiny → Formát data*: datum pod časem jako 8.12, 8.12., 08.12, 08:12, 08/12, 12/08 (MM/DD) nebo 08-12. Rok se na 20 bodů nevejde. |
+| **Vypnutí závěsu** | *Stav → Na závěsu → Vypnout závěs*: závěs se vypne v každém režimu, stejné tlačítko ho zase zapne (*Zapnout závěs*) a pošle obrázek znovu. Testovací obrázek a náhled z editoru se ukážou i při vypnutém závěsu. Neukládá se: po restartu je závěs zapnutý. API: `POST /api/power` `{"on": true\|false}`, stav v `/api/status` jako `off`. |
 
 Hotové soubory v [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) jsou z originálu a tyto změny
 neobsahují: firmware je potřeba přeložit (viz [Vlastní překlad](#vlastní-překlad-arduino-ide)).

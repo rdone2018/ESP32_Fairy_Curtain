@@ -22,6 +22,7 @@ This version ([rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32
 | **Lite build for the classic ESP32** | On a classic ESP32 (e.g. ESP32-WROOM-32, 4 MB) the firmware builds itself as lite: motifs, editor and clock (NTP), no aircraft, weather or radar – nothing over HTTPS, so the RAM is enough. The web page hides those parts. Board settings are in [Building it yourself](#building-it-yourself-arduino-ide). |
 | **Custom NTP server** | *System → Device → NTP server*: name or IP address of your own time server (e.g. the router, on a network that blocks public NTP). Used right after saving; pool.ntp.org and time.google.com stay as fall-back. Empty = public servers only. |
 | **Date format** | *Clock & weather → Clock → Date format*: the date under the time as 8.12, 8.12., 08.12, 08:12, 08/12, 12/08 (MM/DD) or 08-12. A year does not fit into 20 points. |
+| **Curtain on / off** | *Status → On the curtain → Turn off curtain*: switches the curtain off in every mode; the same button switches it on again (*Turn on curtain*) and resends the picture. The test picture and the editor preview still show while it is off. Not saved: after a restart the curtain is on. API: `POST /api/power` `{"on": true\|false}`, state in `/api/status` as `off`. |
 
 The ready-made files in [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) are from the original and do not
 include these changes: build the firmware yourself (see [Building it yourself](#building-it-yourself-arduino-ide)).

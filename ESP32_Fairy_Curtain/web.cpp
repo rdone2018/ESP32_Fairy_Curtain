@@ -109,6 +109,7 @@ void handleStatus() {
   doc["screen"] = Station::screenNameNow();
   doc["mode"]   = Station::modeName(Station::mode());
   doc["night"]  = Station::nightNow();
+  doc["off"]    = Station::curtainOff();
   doc["fw"]     = FW_NAME " " FW_VERSION FW_EDITION;
   doc["lite"]   = FAIRY_LITE != 0;            // no aircraft, forecast, radar
   doc["heap"]    = ESP.getFreeHeap();
@@ -234,6 +235,15 @@ void handleMode() {
     return;
   }
   Station::setMode(mode);
+  s_srv.send(200, "application/json", "{\"ok\":true}");
+}
+
+// {"on": true|false} - curtain on / off by hand
+void handlePower() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  if (!doc["on"].is<bool>()) { sendError("missing \"on\""); return; }
+  Station::setCurtainOff(!doc["on"].as<bool>());
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -477,6 +487,7 @@ void begin() {
   s_srv.on("/api/wifi",        HTTP_POST, handleWifi);
   s_srv.on("/api/wifi/forget", HTTP_POST, handleWifiForget);
   s_srv.on("/api/mode",        HTTP_POST, handleMode);
+  s_srv.on("/api/power",       HTTP_POST, handlePower);
   s_srv.on("/api/curtain/test",      HTTP_POST, handleCurtainTest);
   s_srv.on("/api/motifs",            HTTP_GET,  handleMotifs);
   s_srv.on("/api/motif",             HTTP_GET,  handleMotifGet);

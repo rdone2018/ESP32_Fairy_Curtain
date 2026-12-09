@@ -5,7 +5,8 @@
  * Order:
  *   0. test picture requested from the web       -> colour test (15 s)
  *      motif from the web editor ("show on curtain") -> that picture (60 s)
- *   1. WiFi set-up access point                  -> "AP" + WiFi sign
+ *      curtain switched off on the web           -> off
+ *   1. WiFi set-up access point                 -> "AP" + WiFi sign
  *   2. connecting to the home WiFi (no time yet) -> yellow WiFi sign
  *   3. first 10 s after connecting               -> green WiFi sign "OK"
  *   4. forced mode (web / console)               -> that screen
@@ -62,6 +63,10 @@ namespace Station {
   const char* modeName(Mode m);
   const char* screenNameNow();
   bool        nightNow();
+  /// Curtain switched off by hand (web button): Off screen in every mode,
+  /// test picture and editor preview still show. Not saved - on after a restart.
+  void        setCurtainOff(bool off);
+  bool        curtainOff();
   void        refreshRadar();
   void        printInfo();
 

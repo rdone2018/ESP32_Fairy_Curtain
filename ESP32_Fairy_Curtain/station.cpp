@@ -27,12 +27,14 @@ namespace {
 
 enum class Screen : uint8_t { Setup, Connecting, Ip, Off, Clock, Plane, Radar, Forecast, Test, Motif, Preview };
 
+bool s_manualOff = false;                // curtain switched off from the web (not saved)
+
 const char* screenName(Screen s) {
   switch (s) {
     case Screen::Setup:      return "setup AP";
     case Screen::Connecting: return "connecting";
     case Screen::Ip:         return "IP address";
-    case Screen::Off:        return "off (night)";
+    case Screen::Off:        return s_manualOff ? "off" : "off (night)";
     case Screen::Clock:      return "clock";
     case Screen::Plane:      return "aircraft";
     case Screen::Radar:      return "radar";
@@ -193,6 +195,9 @@ Screen chooseScreen(const SkyData::State& s, const Settings::Values& cfg,
   s_testUntil = 0;
   if (s_previewUntil && (int32_t)(s_previewUntil - now) > 0) return Screen::Preview;
   s_previewUntil = 0;
+
+  // Switched off from the web: stays off until switched on again
+  if (s_manualOff) return Screen::Off;
 
   // Network set-up first
   const WifiSetup::State ws = WifiSetup::state();
@@ -459,6 +464,14 @@ const char* modeName(Mode m) {
 const char* screenNameNow() { return screenName(s_screen); }
 
 bool nightNow() { return s_night; }
+
+void setCurtainOff(bool off) {
+  if (off == s_manualOff) return;
+  s_manualOff = off;
+  DEBUG_LOG("STAT", "Curtain switched %s from the web", off ? "off" : "on");
+}
+
+bool curtainOff() { return s_manualOff; }
 
 void refreshRadar() {
   DEBUG_LOG("STAT", "Radar refresh requested");

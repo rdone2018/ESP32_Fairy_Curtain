@@ -68,7 +68,8 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
 <main>
 
 <section id="s-stav">
- <div class="card"><h2>Na závěsu</h2><canvas id="pv" width="220" height="220"></canvas><p class="mut" id="pvt" style="text-align:center"></p></div>
+ <div class="card"><h2>Na závěsu</h2><canvas id="pv" width="220" height="220"></canvas><p class="mut" id="pvt" style="text-align:center"></p>
+  <div class="btns" style="justify-content:center"><button class="btn bad" id="pwr" onclick="power()">Vypnout závěs</button></div></div>
  <div class="card"><h2>Právě teď</h2><div class="kv" id="st"></div></div>
  <div class="card"><h2>Obrazovka</h2>
   <div class="seg" id="modes"><button data-m="AUTO">Automaticky</button><button data-m="ROTATE">Střídání</button><button data-m="CLOCK">Hodiny</button><button data-m="PLANE">Letadlo</button><button data-m="RADAR">Radar</button><button data-m="FORECAST">Předpověď</button><button data-m="MOTIF">Motiv</button></div>
@@ -269,7 +270,7 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)','Formát data':'Date format','den a měsíc, rok se na šířku 20 bodů nevejde':'day and month, a year does not fit into 20 points','název nebo IP adresa; prázdné = pool.ntp.org':'name or IP address; empty = pool.ntp.org',
 'Záloha nastavení':'Settings backup','Stáhnout zálohu':'Download backup','Obnovit ze souboru':'Restore from file','Aktualizace firmwaru':'Firmware update','Soubor .bin z Arduino IDE (Sketch → Export Compiled Binary).':'A .bin file from Arduino IDE (Sketch → Export Compiled Binary).',
 'Nahrát':'Upload','Restart a obnovení':'Restart and reset','Restartovat':'Restart','Tovární nastavení':'Factory reset','Uložit nastavení':'Save settings','Vymyslel a vytvořil':'Designed and made by',
-'Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',
+'Vypnout závěs':'Turn off curtain','Zapnout závěs':'Turn on curtain','Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',
 'Střední Evropa (Praha)':'Central Europe (Prague)',
 'Na závěsu':'On the curtain','Závěs':'Curtain','Bluetooth spojení':'Bluetooth link','Nalezené závěsy':'Curtains found','Hledat závěsy':'Search for curtains',
 'Je-li v dosahu více závěsů, vyber ten, který se má ovládat. Volba se zapamatuje.':'With more curtains in range, choose the one to control. The choice is remembered.','Testovací obrázek':'Test picture','Znovu připojit':'Reconnect','Zapomenout závěs':'Forget the curtain',
@@ -304,7 +305,7 @@ async function setLang(v){lang=v;cfg.lang=v;i18n();viewDraw();status();
 const TABS=[['stav','Stav'],['zaves','Závěs'],['motivy','Motivy'],['wifi','WiFi'],['poloha','Poloha'],['letadla','Letadla'],['radar','Radar'],['hodiny','Hodiny a počasí'],['displej','Displej'],['system','Systém']];
 const TZ=[['CET-1CEST,M3.5.0,M10.5.0/3','Střední Evropa (Praha)'],['GMT0BST,M3.5.0/1,M10.5.0','Londýn'],['EET-2EEST,M3.5.0/3,M10.5.0/4','Východní Evropa'],['UTC0','UTC'],['','vlastní…']];
 let cfg={};
-const SCR={'clock':'hodiny','aircraft':'letadlo','radar':'radar','setup AP':'nastavení WiFi','connecting':'připojování','IP address':'IP adresa','off (night)':'vypnuto (noc)','forecast':'předpověď','test':'test','motif':'motiv','editor':'editor'};
+const SCR={'clock':'hodiny','aircraft':'letadlo','radar':'radar','setup AP':'nastavení WiFi','connecting':'připojování','IP address':'IP adresa','off (night)':'vypnuto (noc)','off':'vypnuto','forecast':'předpověď','test':'test','motif':'motiv','editor':'editor'};
 const COLS=[[255,'bílá'],[0,'červená'],[15,'oranžová'],[30,'žlutá'],[60,'zelená'],[90,'tyrkysová'],[120,'modrá'],[140,'fialová'],[160,'růžová']];
 $$('select.col').forEach(e=>e.innerHTML=COLS.map(([v,n])=>`<option value="${v}">${n}</option>`).join(''));
 const CST={disabled:['vypnuto','disabled'],idle:['čeká na první obrázek','waiting for the first picture'],scanning:['hledám závěs…','searching…'],connecting:['připojuji…','connecting…'],ready:['připojeno','connected'],sending:['posílám obrázek…','sending a picture…'],backoff:['čekám na další pokus','waiting for the next attempt']};
@@ -378,6 +379,7 @@ async function status(){try{const s=await api('/api/status');
   [L('Poslední chyba','Last error'),er?`${L(er[0],er[1])} (${L('před','')} ${c.errorAgo} s${lang=='en'?' ago':''})`:'–']]);
  seenDraw(c);
  const w=s.wifi;kv($('#wst'),[[L('Stav','State'),w.connected?L('připojeno','connected'):(w.ap?L('vlastní síť ','own network ')+w.apSsid:L('připojuji…','connecting…'))],[L('Síť','Network'),w.ssid||'–'],[L('Adresa','Address'),w.connected?`${w.ip} (${cfg.hostname||''}.local)`:'–'],[L('Signál','Signal'),w.connected?w.rssi+' dBm':'–']]);
+ pwrOff=!!s.off;const pb=$('#pwr');pb.textContent=pwrOff?L('Zapnout závěs','Turn on curtain'):L('Vypnout závěs','Turn off curtain');pb.className='btn'+(pwrOff?'':' bad');
  $$('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m==s.mode));radarLock(r.noPsram);liteLock(s.lite)}catch(e){$('#sub').textContent=L('zařízení neodpovídá','the device does not answer')}}
 // Without PSRAM there is no radar: grey out everything that would choose it.
 function radarLock(no){const b=$('#modes [data-m=RADAR]');b.disabled=no;b.title=no?L('Deska nemá přídavnou paměť (PSRAM)','The board has no extra memory (PSRAM)'):'';
@@ -387,6 +389,7 @@ function liteLock(on){on=!!on;$$('nav [data-t=letadla],nav [data-t=radar],#modes
  $$('[data-k=rotForecast],[data-k=rotRadar],[data-k=rotRadarDry],[data-k=rotPlane]').forEach(e=>e.closest('.row').hidden=on)}
 function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+' d ':'')+h+' h '+m+' min'}
 $$('#modes button').forEach(b=>b.onclick=async()=>{await post('/api/mode',{mode:b.dataset.m});status()});
+let pwrOff=false;async function power(){await post('/api/power',{on:pwrOff});status()}
 // The list comes from a scan made before the set-up network opened –
 // scanning now would disconnect this phone, so the button only shows it.
 async function scan(){$('#nets').innerHTML=`<div class="mut">${L('načítám…','loading…')}</div>`;
