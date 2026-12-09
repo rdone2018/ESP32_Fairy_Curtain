@@ -155,7 +155,7 @@ firmware built for 16 MB does not start on an 8 MB board and keeps restarting (`
 does not fit: `Sketch too big`), so select **ESP32 Dev Module**: same chip, same upload. *Minimal SPIFFS* has two slots, so the update over the web works
 (core 3.x names it "…/190KB SPIFFS", core 4.x "…/128KB SPIFFS"). The first time after changing the partition scheme, flash over USB. The lite build switches
 on by itself (`FAIRY_LITE` in `config.h`) and does not need the PNGdec library. The web page drops the Aircraft and Radar tabs,
-the weather forecast and the Aircraft, Radar and Forecast screens; the page header shows "lite" after the version.
+the weather forecast and the Aircraft, Radar and Forecast screens; the page header shows "lite" after the build date.
 The time comes from NTP only (UDP port 123); your own server can be set in *System → Device*. To try the lite build on an ESP32-S3 add `-DFAIRY_LITE=1` to `build_opt.h`.
 
 Update over the web: *Sketch → Export Compiled Binary*, then upload the `.bin` on the web page under *System → Firmware update*.

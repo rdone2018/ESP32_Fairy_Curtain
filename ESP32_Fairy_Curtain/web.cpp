@@ -96,6 +96,19 @@ void handlePage() {
             (unsigned long)(millis() - t0));
 }
 
+// Build date for the page header: "Dec  9 2026" (__DATE__) -> "2026-12-09"
+const char* buildDate() {
+  static char out[11] = "";
+  if (!out[0]) {
+    static const char MONTHS[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    const char* d = __DATE__;
+    const char m[4] = { d[0], d[1], d[2], '\0' };
+    const char* p = strstr(MONTHS, m);
+    snprintf(out, sizeof(out), "%.4s-%02d-%02d", d + 7, p ? (int)(p - MONTHS) / 3 + 1 : 0, atoi(d + 4));
+  }
+  return out;
+}
+
 void handleStatus() {
   JsonDocument doc;
   struct tm t;
@@ -110,7 +123,7 @@ void handleStatus() {
   doc["mode"]   = Station::modeName(Station::mode());
   doc["night"]  = Station::nightNow();
   doc["off"]    = Station::curtainOff();
-  doc["fw"]     = FW_NAME " " FW_VERSION FW_EDITION;
+  doc["fw"]     = String(FW_NAME " - ") + buildDate() + FW_EDITION;   // page header
   doc["lite"]   = FAIRY_LITE != 0;            // no aircraft, forecast, radar
   doc["heap"]    = ESP.getFreeHeap();
   doc["heapMax"] = ESP.getMaxAllocHeap();

@@ -155,7 +155,7 @@ firmware pro 16 MB na desce s 8 MB nenaběhne a dokola se restartuje (`Detected 
 `Sketch too big`), proto vyberte **ESP32 Dev Module**: stejný čip, stejné nahrávání. *Minimal SPIFFS* má dva sloty, aktualizace přes web funguje
 (jádro 3.x ho jmenuje „…/190KB SPIFFS“, jádro 4.x „…/128KB SPIFFS“). Poprvé po změně rozdělení flash nahrajte přes USB. Lite verze se zapne sama
 (`FAIRY_LITE` v `config.h`), knihovna PNGdec pro ni není potřeba. Na webu zmizí záložky Letadla a Radar, předpověď počasí
-a obrazovky Letadlo, Radar a Předpověď; v záhlaví stránky je u verze „lite“. Čas jde jen z NTP (UDP port 123), vlastní server jde nastavit v *Systém → Zařízení*.
+a obrazovky Letadlo, Radar a Předpověď; v záhlaví stránky je za datem sestavení „lite“. Čas jde jen z NTP (UDP port 123), vlastní server jde nastavit v *Systém → Zařízení*.
 Na ESP32-S3 jde lite verzi vyzkoušet přidáním `-DFAIRY_LITE=1` do `build_opt.h`.
 
 Aktualizace přes web: *Sketch → Export Compiled Binary*, pak na webu *Systém → Aktualizace firmwaru* soubor `.bin`.
