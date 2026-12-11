@@ -64,7 +64,7 @@ struct Wanted {
   uint32_t version   = 0;     // +1 with every changed picture
   uint8_t  bright    = 100;   // percent
   bool     power     = true;
-  bool     music     = false;  // curtain's own music mode (microphone) instead of the picture
+  uint8_t  music     = 0;      // curtain's own music mode 1..4 (microphone) instead of the picture, 0 off
 };
 
 struct Seen {
@@ -111,7 +111,7 @@ struct Member {
   uint32_t shownVersion, shownMount, lastUploadMs, okAtMs;
   uint8_t  shownBright;
   int8_t   shownPower;        // -1 unknown
-  bool     shownMusic;        // music mode sent (no picture shown then)
+  uint8_t  shownMusic;        // music mode sent, 0 none (no picture shown then)
   char     error[24];
 };
 
@@ -517,9 +517,9 @@ bool sendPower(bool on) {
 // AA 03 09  03, mode << 4 | auto colour, sensitivity, brightness x10 BE16,
 // hue BE16, saturation x10 BE16  (official app; modes 1..4 = curtain microphone,
 // mode 1 = automatic colours). A picture upload switches back to DIY.
-bool sendMusic(uint8_t bright) {
+bool sendMusic(uint8_t mode, uint8_t bright) {
   const uint16_t b = (uint16_t)bright * 10, hue = 0, sat = 1000;
-  const uint8_t p[9] = { 0x03, (uint8_t)(FAIRY_MUSIC_MODE << 4 | 1), FAIRY_MUSIC_SENSITIVITY,
+  const uint8_t p[9] = { 0x03, (uint8_t)(mode << 4 | 1), FAIRY_MUSIC_SENSITIVITY,
                          (uint8_t)(b >> 8), (uint8_t)b, (uint8_t)(hue >> 8), (uint8_t)hue,
                          (uint8_t)(sat >> 8), (uint8_t)sat };
   xQueueReset(s_queue);
@@ -538,7 +538,7 @@ bool sendMusic(uint8_t bright) {
       return false;
     }
   }
-  DEBUG_LOG("BLE", "Music mode ON (brightness %u %%)", bright);
+  DEBUG_LOG("BLE", "Music mode %u ON (brightness %u %%)", mode, bright);
   return true;
 }
 
@@ -636,7 +636,7 @@ void syncGroup(const Settings::Values& cfg) {
 bool memberDue(const Member& m, const Wanted& w, uint32_t mount, const Settings::Values& cfg) {
   if (m.shownPower != (w.power ? 1 : 0)) return true;
   if (!w.power) return false;
-  if (w.music) return !m.shownMusic || m.shownBright != w.bright;
+  if (w.music) return m.shownMusic != w.music || m.shownBright != w.bright;
   if (m.shownMusic) return true;                 // music off: picture again
   if (!m.shown || m.shownVersion != w.version || m.shownMount != mount) return true;
   if (cfg.fairyRefreshMin && millis() - m.lastUploadMs >= cfg.fairyRefreshMin * 60000UL) return true;
@@ -655,17 +655,17 @@ bool serveMember(uint8_t k, const Wanted& w, const Settings::Values& cfg, uint32
     ok = sendPower(w.power);
     if (ok) {
       m.shownPower = w.power ? 1 : 0;
-      if (w.power) { m.shown = false; m.shownMusic = false; }   // after power on: send again
+      if (w.power) { m.shown = false; m.shownMusic = 0; }   // after power on: send again
     }
   }
   if (ok && w.power && w.music) {
-    if (!m.shownMusic || m.shownBright != w.bright) {
+    if (m.shownMusic != w.music || m.shownBright != w.bright) {
       setState(State::Sending);
-      ok = sendMusic(w.bright);
-      if (ok) { m.shownMusic = true; m.shown = false; m.shownBright = w.bright; }
+      ok = sendMusic(w.music, w.bright);
+      if (ok) { m.shownMusic = w.music; m.shown = false; m.shownBright = w.bright; }
     }
   } else if (ok && w.power) {
-    if (m.shownMusic) { m.shownMusic = false; m.shown = false; }   // back to the picture
+    if (m.shownMusic) { m.shownMusic = 0; m.shown = false; }       // back to the picture
     const bool refreshDue = cfg.fairyRefreshMin && millis() - m.lastUploadMs >= cfg.fairyRefreshMin * 60000UL;
     if (!m.shown || m.shownVersion != w.version || m.shownMount != mount || refreshDue) {
       setState(State::Sending);
@@ -741,7 +741,7 @@ void task(void*) {
   uint8_t  shownBright = 0;
   uint32_t shownMount = 0;                // rotation / flips used for that picture
   int8_t   shownPower = -1;               // -1 unknown
-  bool     shownMusic = false;            // music mode sent (no picture then)
+  uint8_t  shownMusic = 0;                // music mode sent, 0 none (no picture then)
 
   auto dropLink = [&](const char* why) {
     DEBUG_LOG("BLE", "Link closed: %s (reason %d)", why, (int)s_discReason);
@@ -749,7 +749,7 @@ void task(void*) {
     linkUp = false;
     shown = false;
     shownPower = -1;
-    shownMusic = false;
+    shownMusic = 0;
     backoff = backoff ? (backoff * 2 > FAIRY_BACKOFF_MAX_MS ? FAIRY_BACKOFF_MAX_MS : backoff * 2) : 2000;
     nextTryMs = millis() + backoff;
     DEBUG_LOG("BLE", "Next attempt in %lu s", (unsigned long)(backoff / 1000));
@@ -771,7 +771,7 @@ void task(void*) {
     }
     if (s_reconnectReq) {
       s_reconnectReq = false;
-      if (linkUp) { closeLink(); linkUp = false; shown = false; shownPower = -1; shownMusic = false; }
+      if (linkUp) { closeLink(); linkUp = false; shown = false; shownPower = -1; shownMusic = 0; }
       backoff = 0;
       nextTryMs = millis();
       lock();                                // parallel control: try every curtain now
@@ -780,7 +780,7 @@ void task(void*) {
     }
 
     if (!cfg.fairyEnabled) {
-      if (linkUp) { closeLink(); linkUp = false; shown = false; shownPower = -1; shownMusic = false; DEBUG_LOG("BLE", "Disabled – link closed"); }
+      if (linkUp) { closeLink(); linkUp = false; shown = false; shownPower = -1; shownMusic = 0; DEBUG_LOG("BLE", "Disabled – link closed"); }
       setState(State::Disabled);
       vTaskDelay(pdMS_TO_TICKS(300));
       continue;
@@ -794,7 +794,7 @@ void task(void*) {
     // --- Parallel control: one curtain after the other, no link kept ---
     if (Settings::groupCount(cfg)) {
       if (linkUp) {
-        closeLink(); linkUp = false; shown = false; shownPower = -1; shownMusic = false;
+        closeLink(); linkUp = false; shown = false; shownPower = -1; shownMusic = 0;
         DEBUG_LOG("BLE", "Parallel control on – single link closed");
       }
       groupStep(cfg, w);
@@ -839,17 +839,17 @@ void task(void*) {
       ok = sendPower(w.power);
       if (ok) {
         shownPower = w.power ? 1 : 0;
-        if (w.power) { shown = false; shownMusic = false; }   // after power on: send again
+        if (w.power) { shown = false; shownMusic = 0; }   // after power on: send again
       }
     }
     if (ok && w.power && w.music) {
-      if (!shownMusic || shownBright != w.bright) {
+      if (shownMusic != w.music || shownBright != w.bright) {
         setState(State::Sending);
-        ok = sendMusic(w.bright);
-        if (ok) { shownMusic = true; shown = false; shownBright = w.bright; }
+        ok = sendMusic(w.music, w.bright);
+        if (ok) { shownMusic = w.music; shown = false; shownBright = w.bright; }
       }
     } else if (ok && w.power) {
-      if (shownMusic) { shownMusic = false; shown = false; DEBUG_LOG("BLE", "Music mode OFF – picture again"); }
+      if (shownMusic) { shownMusic = 0; shown = false; DEBUG_LOG("BLE", "Music mode OFF – picture again"); }
       const bool refreshDue = cfg.fairyRefreshMin &&
                               millis() - lastUpload >= cfg.fairyRefreshMin * 60000UL;
       const uint32_t mount  = cfg.fairyRotation | (cfg.fairyFlipH ? 0x10000u : 0) | (cfg.fairyFlipV ? 0x20000u : 0);
@@ -920,19 +920,20 @@ void power(bool on) {
   unlock();
 }
 
-void music(bool on) {
+void music(uint8_t mode) {
+  if (mode > MUSIC_MODES) mode = 0;
   lock();
-  const bool changed = s_want.music != on;
-  s_want.music = on;
+  const bool changed = s_want.music != mode;
+  s_want.music = mode;
   unlock();
-  if (changed) DEBUG_LOG("BLE", "Music mode %s requested", on ? "on" : "off");
+  if (changed) DEBUG_LOG("BLE", "Music mode %u requested (0 = off)", mode);
 }
 
-bool music() {
+uint8_t music() {
   lock();
-  const bool on = s_want.music;
+  const uint8_t mode = s_want.music;
   unlock();
-  return on;
+  return mode;
 }
 
 void reconnect() { s_reconnectReq = true; }
@@ -1038,7 +1039,7 @@ void statusJson(JsonObject o) {
   const bool power = s_want.power;
   const uint8_t bright = s_want.bright;
   const uint32_t version = s_want.version;
-  const bool musicOn = s_want.music;
+  const uint8_t musicOn = s_want.music;
   const uint8_t gc = s_groupCount;
   Member g[Settings::GROUP_MAX];
   memcpy(g, s_group, sizeof(Member) * gc);
@@ -1053,7 +1054,7 @@ void statusJson(JsonObject o) {
     d["found"] = g[k].addrType >= 0;
     if (g[k].addrType >= 0) d["rssi"] = g[k].rssi;
     d["upToDate"] = g[k].shownPower == (power ? 1 : 0) &&
-                    (!power || (musicOn ? g[k].shownMusic && g[k].shownBright == bright
+                    (!power || (musicOn ? g[k].shownMusic == musicOn && g[k].shownBright == bright
                                         : g[k].shown && !g[k].shownMusic && g[k].shownVersion == version && g[k].shownBright == bright));
     if (g[k].okAtMs) d["okAgo"] = (now - g[k].okAtMs) / 1000;
     if (g[k].error[0]) d["error"] = (const char*)g[k].error;

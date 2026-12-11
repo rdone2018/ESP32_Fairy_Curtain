@@ -261,12 +261,19 @@ void handlePower() {
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 
-// {"on": true|false} - the curtain's own music mode
+// {"mode": 0..4} (0 = off) or {"on": true|false} - the curtain's own music mode
 void handleMusic() {
   JsonDocument doc;
   if (!readBody(doc)) return;
-  if (!doc["on"].is<bool>()) { sendError("missing \"on\""); return; }
-  FairyBle::music(doc["on"].as<bool>());
+  if (doc["mode"].is<int>()) {
+    const int m = doc["mode"].as<int>();
+    if (m < 0 || m > FairyBle::MUSIC_MODES) { sendError("mode 0..4"); return; }
+    FairyBle::music((uint8_t)m);
+  } else if (doc["on"].is<bool>()) {
+    FairyBle::music(doc["on"].as<bool>() ? FAIRY_MUSIC_MODE : 0);
+  } else {
+    sendError("missing \"mode\""); return;
+  }
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 

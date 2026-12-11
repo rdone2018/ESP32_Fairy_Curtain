@@ -55,11 +55,14 @@ namespace FairyBle {
   /// Curtain on / off (night "off", Off screen). Default on.
   void power(bool on);
 
-  /// The curtain's own music mode on / off (web button): it reacts to sound
-  /// through its microphone instead of showing the picture. Off = the picture
-  /// is sent again. Not saved (off after a restart). Works with parallel control.
-  void music(bool on);
-  bool music();
+  /// The curtain's own music mode (web buttons 1..4): it reacts to sound
+  /// through its microphone instead of showing the picture. Modes 1..4 are
+  /// the four microphone modes of the official app (1 = automatic colours);
+  /// 0 = off, the picture is sent again. Not saved (off after a restart).
+  /// Works with parallel control.
+  constexpr uint8_t MUSIC_MODES = 4;
+  void    music(uint8_t mode);
+  uint8_t music();
 
   /// Close the link and look for the curtain again at once (web button,
   /// changed address in the settings).
