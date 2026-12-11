@@ -123,6 +123,7 @@ void handleStatus() {
   doc["mode"]   = Station::modeName(Station::mode());
   doc["night"]  = Station::nightNow();
   doc["off"]    = Station::curtainOff();
+  doc["music"]  = FairyBle::music();
   doc["fw"]     = String(FW_NAME " - ") + buildDate() + FW_EDITION;   // page header
   doc["lite"]   = FAIRY_LITE != 0;            // no aircraft, forecast, radar
   doc["heap"]    = ESP.getFreeHeap();
@@ -257,6 +258,15 @@ void handlePower() {
   if (!readBody(doc)) return;
   if (!doc["on"].is<bool>()) { sendError("missing \"on\""); return; }
   Station::setCurtainOff(!doc["on"].as<bool>());
+  s_srv.send(200, "application/json", "{\"ok\":true}");
+}
+
+// {"on": true|false} - the curtain's own music mode
+void handleMusic() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  if (!doc["on"].is<bool>()) { sendError("missing \"on\""); return; }
+  FairyBle::music(doc["on"].as<bool>());
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -509,6 +519,7 @@ void begin() {
   s_srv.on("/api/wifi/forget", HTTP_POST, handleWifiForget);
   s_srv.on("/api/mode",        HTTP_POST, handleMode);
   s_srv.on("/api/power",       HTTP_POST, handlePower);
+  s_srv.on("/api/music",       HTTP_POST, handleMusic);
   s_srv.on("/api/curtain/test",      HTTP_POST, handleCurtainTest);
   s_srv.on("/api/motifs",            HTTP_GET,  handleMotifs);
   s_srv.on("/api/motif",             HTTP_GET,  handleMotifGet);

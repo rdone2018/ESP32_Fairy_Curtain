@@ -69,7 +69,7 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
 
 <section id="s-stav">
  <div class="card"><h2>Na závěsu</h2><canvas id="pv" width="220" height="220"></canvas><p class="mut" id="pvt" style="text-align:center"></p>
-  <div class="btns" style="justify-content:center"><button class="btn bad" id="pwr" onclick="power()">Vypnout závěs</button></div></div>
+  <div class="btns" style="justify-content:center"><button class="btn bad" id="pwr" onclick="power()">Vypnout závěs</button><button class="btn sec" id="mus" onclick="music()">Zapnout hudební režim</button></div></div>
  <div class="card"><h2>Právě teď</h2><div class="kv" id="st"></div></div>
  <div class="card"><h2>Obrazovka</h2>
   <div class="seg" id="modes"><button data-m="AUTO">Automaticky</button><button data-m="ROTATE">Střídání</button><button data-m="CLOCK">Hodiny</button><button data-m="PLANE">Letadlo</button><button data-m="RADAR">Radar</button><button data-m="FORECAST">Předpověď</button><button data-m="MOTIF">Motiv</button></div>
@@ -273,7 +273,7 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)','Formát data':'Date format','den a měsíc, rok se na šířku 20 bodů nevejde':'day and month, a year does not fit into 20 points','název nebo IP adresa; prázdné = pool.ntp.org':'name or IP address; empty = pool.ntp.org',
 'Záloha nastavení':'Settings backup','Stáhnout zálohu':'Download backup','Obnovit ze souboru':'Restore from file','Aktualizace firmwaru':'Firmware update','Soubor .bin z Arduino IDE (Sketch → Export Compiled Binary).':'A .bin file from Arduino IDE (Sketch → Export Compiled Binary).',
 'Nahrát':'Upload','Restart a obnovení':'Restart and reset','Restartovat':'Restart','Tovární nastavení':'Factory reset','Uložit nastavení':'Save settings','Vymyslel a vytvořil':'Designed and made by',
-'Paralelní ovládání':'Parallel control','Závěsy ve skupině ukazují stejný obrázek. ESP32 se připojí k prvnímu, pošle obrázek, odpojí se a pokračuje dalším, dokola. Přidejte je tlačítkem + Skupina v seznamu nalezených závěsů (nejvýš 6).':'The curtains in the group show the same picture. The ESP32 connects to the first one, sends the picture, disconnects and goes on with the next one, round and round. Add them with the + Group button in the list of found curtains (6 at most).','Vypnout závěs':'Turn off curtain','Zapnout závěs':'Turn on curtain','Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',
+'Paralelní ovládání':'Parallel control','Závěsy ve skupině ukazují stejný obrázek. ESP32 se připojí k prvnímu, pošle obrázek, odpojí se a pokračuje dalším, dokola. Přidejte je tlačítkem + Skupina v seznamu nalezených závěsů (nejvýš 6).':'The curtains in the group show the same picture. The ESP32 connects to the first one, sends the picture, disconnects and goes on with the next one, round and round. Add them with the + Group button in the list of found curtains (6 at most).','Vypnout závěs':'Turn off curtain','Zapnout hudební režim':'Turn on music mode','Zapnout závěs':'Turn on curtain','Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',
 'Střední Evropa (Praha)':'Central Europe (Prague)',
 'Na závěsu':'On the curtain','Závěs':'Curtain','Bluetooth spojení':'Bluetooth link','Nalezené závěsy':'Curtains found','Hledat závěsy':'Search for curtains',
 'Je-li v dosahu více závěsů, vyber ten, který se má ovládat. Volba se zapamatuje.':'With more curtains in range, choose the one to control. The choice is remembered.','Testovací obrázek':'Test picture','Znovu připojit':'Reconnect','Zapomenout závěs':'Forget the curtain',
@@ -392,6 +392,8 @@ async function status(){try{const s=await api('/api/status');
  seenDraw(c);groupDraw(c);
  const w=s.wifi;kv($('#wst'),[[L('Stav','State'),w.connected?L('připojeno','connected'):(w.ap?L('vlastní síť ','own network ')+w.apSsid:L('připojuji…','connecting…'))],[L('Síť','Network'),w.ssid||'–'],[L('Adresa','Address'),w.connected?`${w.ip} (${cfg.hostname||''}.local)`:'–'],[L('Signál','Signal'),w.connected?w.rssi+' dBm':'–']]);
  pwrOff=!!s.off;const pb=$('#pwr');pb.textContent=pwrOff?L('Zapnout závěs','Turn on curtain'):L('Vypnout závěs','Turn off curtain');pb.className='btn'+(pwrOff?'':' bad');
+ musOn=!!s.music;const mb=$('#mus');mb.textContent=musOn?L('Vypnout hudební režim','Turn off music mode'):L('Zapnout hudební režim','Turn on music mode');mb.className='btn'+(musOn?'':' sec');mb.disabled=pwrOff;
+ if(musOn)$('#pvt').textContent+=L(' · hudební režim',' · music mode');
  $$('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m==s.mode));radarLock(r.noPsram);liteLock(s.lite)}catch(e){$('#sub').textContent=L('zařízení neodpovídá','the device does not answer')}}
 // Without PSRAM there is no radar: grey out everything that would choose it.
 function radarLock(no){const b=$('#modes [data-m=RADAR]');b.disabled=no;b.title=no?L('Deska nemá přídavnou paměť (PSRAM)','The board has no extra memory (PSRAM)'):'';
@@ -402,6 +404,7 @@ function liteLock(on){on=!!on;$$('nav [data-t=letadla],nav [data-t=radar],#modes
 function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+' d ':'')+h+' h '+m+' min'}
 $$('#modes button').forEach(b=>b.onclick=async()=>{await post('/api/mode',{mode:b.dataset.m});status()});
 let pwrOff=false;async function power(){await post('/api/power',{on:pwrOff});status()}
+let musOn=false;async function music(){await post('/api/music',{on:!musOn});status()}
 // The list comes from a scan made before the set-up network opened –
 // scanning now would disconnect this phone, so the button only shows it.
 async function scan(){$('#nets').innerHTML=`<div class="mut">${L('načítám…','loading…')}</div>`;

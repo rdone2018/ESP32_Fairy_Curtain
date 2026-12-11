@@ -123,6 +123,10 @@
 // Parallel control (several curtains, one link at a time): curtains not seen
 // yet are looked for again this often; failed curtains wait 2, 4 … 60 s.
 #define FAIRY_GROUP_RESCAN_MS    30000
+// Music mode (web button): curtain microphone mode 1..4 (1 = automatic
+// colours, as in the official app) and microphone sensitivity 1..100
+#define FAIRY_MUSIC_MODE         1
+#define FAIRY_MUSIC_SENSITIVITY  80
 // Failed connects in a row before a group curtain is looked for again by scan
 #define FAIRY_GROUP_FAILS_RESCAN 3
 
