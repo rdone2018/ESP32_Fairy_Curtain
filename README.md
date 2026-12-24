@@ -25,6 +25,9 @@ Tato verze ([rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_F
 | **Vypnutí závěsu** | *Stav → Na závěsu → Vypnout závěs*: závěs se vypne v každém režimu, stejné tlačítko ho zase zapne (*Zapnout závěs*) a pošle obrázek znovu. Testovací obrázek a náhled z editoru se ukážou i při vypnutém závěsu. Neukládá se: po restartu je závěs zapnutý. API: `POST /api/power` `{"on": true\|false}`, stav v `/api/status` jako `off`. |
 | **Hudební režim** | *Stav → Na závěsu → Hudba 1 / 2 / 3 / 4* (vedle *Vypnout závěs*): závěs přepne do vlastního hudebního režimu 1–4 (čtyři mikrofonní režimy oficiální aplikace) a reaguje na zvuk svým mikrofonem; automatické barvy, citlivost 80 (`FAIRY_MUSIC_SENSITIVITY` v `config.h`), jas podle nastavení. Zvolené tlačítko svítí; jiné tlačítko přepne režim, nové kliknutí na zvolené hudební režim vypne a pošle obrázek znovu. Mezitím se obrázky neposílají. Funguje i s paralelním ovládáním. Neukládá se: po restartu je vypnutý. Příkaz `AA 03 09 03 …` podle [hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble) (PROTOCOL_CURTAIN.md). API: `POST /api/music` `{"mode": 0..4}` (0 = vypnout; `{"on": true}` = režim `FAIRY_MUSIC_MODE`), stav v `/api/status` jako `music` (číslo režimu, 0 = vypnuto). |
 | **Paralelní ovládání více závěsů** | *Závěs → Nalezené závěsy → + Skupina* přidá závěs do skupiny (nejvýš 6), *− Skupina* nebo *Odebrat* v kartě **Paralelní ovládání** ho odebere. Dokud je ve skupině aspoň jeden závěs, ESP32 neudržuje trvalé spojení, ale obchází závěsy dokola: připojí se k prvnímu, pošle vypnutí/zapnutí, obrázek nebo jas (jen co se změnilo), odpojí se a pokračuje dalším. Všechny tak ukazují stejný obrázek, s odstupem asi 5–8 s na závěs. Přidání prvního závěsu do skupiny tam vloží i dosud ovládaný závěs. Nenalezené závěsy se hledají znovu každých 30 s, nedostupné dostanou čekání 2, 4 … 60 s. Karta ukazuje u každého stav (aktuální / čeká / chyba). Prázdná skupina = původní chování s jedním závěsem. API: `POST /api/curtain/group` `{"addr": "…", "add": true\|false}`, seznam v nastavení jako `fairyGroup`, stav v `/api/status` → `curtain.group`. |
+| **Pohyb motivů** (z petus 0.1.5) | *Motivy*: pod každým motivem (i vlastním) jde vybrat pohyb – posun doleva / doprava / nahoru / dolů, blikání, třpyt, sněžení, postupné kreslení po řádcích – a rychlost. Posun a blikání dělá závěs sám (jeden krátký příkaz, obrázek se znovu nenahrává), ostatní posílá ESP32 krok za krokem. Funguje i s paralelním ovládáním, kreslené efekty jsou tam ale pomalé (každý krok = připojení ke každému závěsu). |
+| **Výběr motivů** (z petus 0.1.5) | *Motivy → Přehrávání*: u každého vánočního i vlastního motivu zaškrtávátko, jestli se má promítat. Režim Motiv i střídání obrazovek procházejí jen zaškrtnuté; *Vybrat vše* / *Zrušit výběr*. Zaškrtnutí zapne střídání, *Zobrazit* ho vypne a nechá svítit jen jeden motiv. Nový vlastní motiv je vybraný hned. |
+| **Rychlejší překreslování** (z petus 0.1.5) | *Závěs → Překreslování*: **nejrychlejší** posílá jen body, které se změnily (bez mazání; celý obrázek po připojení, zapnutí, pravidelném obnovení a po použití ovladače), **rychlé** smaže a pošle jen svítící body a pokračuje hned, jak závěs odpoví, **pomalé** je původní cesta jako oficiální aplikace (asi 3,2 s). Když se objeví chybné body, zvolte pomalejší. Když se spojení přeruší hned po rychlém nahrání, ESP32 samo přejde na pomalé. |
 
 Hotové soubory v [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) jsou z originálu a tyto změny
 neobsahují: firmware je potřeba přeložit (viz [Vlastní překlad](#vlastní-překlad-arduino-ide)).
@@ -39,7 +42,7 @@ neobsahují: firmware je potřeba přeložit (viz [Vlastní překlad](#vlastní-
 | Letadlo | ikona letadla natočená podle kurzu (sever nahoře), barva podle výšky: červená < 1 km, oranžová, žlutá, zelená, tyrkysová > 9 km |
 | Počasí | ikona (slunce, měsíc, mraky, déšť, sníh, bouřka, mlha) a teplota barvou podle teploty |
 | Radar | výřez 20 × 20 bodů kolem polohy (asi 120 × 120 km) v barvách ČHMÚ, bílý bod = poloha, růžová hranice republiky. ČHMÚ pro Českou republiku, RainViewer pro zbytek světa. **Jen na deskách s PSRAM.** |
-| Motiv | vánoční motiv z knihovny (stromeček, hvězda, kometa, vločka, sněhulák, zvonek, adventní věnec, dárek, cukrová hůlka, baňka, perníček, cesmína, Santova čepice, kapr, PF s rokem) nebo vlastní z editoru; jeden vybraný, nebo všechny po řadě |
+| Motiv | vánoční motiv z knihovny (stromeček, hvězda, kometa, vločka, sněhulák, zvonek, adventní věnec, dárek, cukrová hůlka, baňka, perníček, cesmína, Santova čepice, kapr, PF s rokem) nebo vlastní z editoru; jeden vybraný, nebo zaškrtnuté po řadě, s pohybem nebo bez |
 | Nastavení | modrá WiFi + „AP“ (nastavovací síť), žlutá (připojuji), zelená + „OK“ (připojeno) |
 
 ![Vánoční knihovna](docs/motifs.png)
@@ -56,7 +59,7 @@ Režimy obrazovek (automaticky / střídání / pevná obrazovka), noční reži
 a ostatní nastavení fungují stejně jako u LED_Matrix_Panel.
 
 **Omezení závěsu:** každý bod umí jen barvu (odstín), bílou nebo zhasnuto – jas jen pro celý obrázek.
-Jeden obrázek se přes Bluetooth nahrává asi 3 s. Proto žádné vteřiny, animace ani posuvný text,
+Obrázky jdou přes Bluetooth, proto žádné vteřiny ani plynulé vlastní animace,
 radar ukazuje jen nejnovější snímek.
 
 ## Deska a nahrání firmwaru
@@ -171,13 +174,15 @@ Webové API (obrázek = 800 hex znaků, 400 bajtů barev řádek po řádku):
 
 | Metoda | Adresa | Co dělá |
 |--------|--------|---------|
-| GET  | `/api/motifs` | seznam: `builtin` (bez smazaných), `user`, `userMax`, `hidden`, `chosen`, `cycle` |
+| GET  | `/api/motifs` | seznam: `builtin` (bez smazaných), `user` (`on` = vybraný k promítání, `fx`, `speed` = pohyb), `userMax`, `hidden`, `chosen`, `cycle` |
 | GET  | `/api/motif?id=N` | jeden motiv: `id`, `name`, `user`, `px` |
 | POST | `/api/motif/save` | `{id?, name, px}`; bez `id` nový motiv, s `id` vánočního motivu ho upraví přímo; vrací `id` |
 | POST | `/api/motif/reset` | `{id}`, upravený vánoční motiv zpět na originál |
 | POST | `/api/motif/delete` | `{id}`; vlastní motiv se vymaže, vánoční skryje; ne poslední motiv |
 | POST | `/api/motif/restore` | vrátí všechny smazané vánoční motivy, vrací `restored` |
 | POST | `/api/motif/show` | `{id}`, přepne na obrazovku Motiv |
+| POST | `/api/motif/select` | `{id, on}` nebo `{all}`, motivy vybrané k promítání (zapne střídání) |
+| POST | `/api/motif/fx` | `{id, fx, speed}`, pohyb motivu: `fx` 0 žádný, 1 doleva, 2 doprava, 3 nahoru, 4 dolů, 5 blikání, 6 třpyt, 7 sněžení, 8 po řádcích; `speed` 0 až 2 |
 | POST | `/api/motif/preview` | `{px}`, obrázek na 60 s (náhled z editoru) |
 
 Id 0 až 14 jsou vánoční motivy (14 = PF s rokem), id 100 až 115 vlastní.
@@ -188,8 +193,14 @@ Smazané vánoční motivy jsou bitová maska pod klíčem `hidden` ve stejném 
 Paket `AA cmd délka data… součet`. Obrázek = `D0(03) D0(00)`, 6× `DA` (79 bodů po
 `indexH indexL barva`, index = x · 20 + y), pauza 1,2 s, `D0(04) D0(01)`. Barva 0–180 = odstín / 2,
 254 zhasnuto, 255 bílá. Protokol rozluštil projekt
-[nzrutman/hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble) (PROTOCOL.md), časování je převzaté
-ze záznamu oficiální aplikace a nezkracuje se.
+[nzrutman/hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble) (PROTOCOL_CURTAIN.md).
+
+Pohyb: první bajt `D0(01)` je směr: 0 stojí, 5 bliká, 7 až 10 dokola nahoru / dolů / doleva / doprava,
+třetí bajt rychlost 0 až 100. Obrázek se kvůli tomu znovu nenahrává.
+
+Rychlost překreslování (záložka Závěs): **nejrychlejší** jen změněné body bez mazání, **rychlé** smazat a poslat
+jen svítící body, **pomalé** všech 400 bodů s pauzami oficiální aplikace (asi 3,2 s). První dvě pokračují hned,
+jak závěs odpoví, pauza aplikace je jen časový limit. Paket nemá nikdy víc než 79 bodů (242 B).
 
 ## Struktura projektu
 
@@ -200,6 +211,7 @@ config.h            rozměry závěsu, barvy, časování Bluetooth, výchozí h
 fairy_ble.h/.cpp    Bluetooth spojení se závěsem (vlastní úloha, reconnect, keep-alive)
 frame.h/.cpp        obrázek 20×20, barvy, písma 3×5 a 3×7, otočení/zrcadlení
 screens.h/.cpp      hodiny, letadlo, počasí, radar, obrázky nastavení a test
+effects.h/.cpp      pohyb motivů (třpyt, sněžení, po řádcích)
 motifs.h/.cpp       vánoční knihovna (pixel art) a vlastní motivy v NVS
 station.h/.cpp      která obrazovka, noční režim, jas, napájení závěsu
 settings, wifi_setup, web, web_page, fetcher, net, time_sync, sun, adsb,

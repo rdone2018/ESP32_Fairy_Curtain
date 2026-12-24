@@ -28,7 +28,7 @@ namespace Station {
   ///            skipped when none is around, radar when it does not rain
   ///            (unless rotateRadarDry)
   /// Clock … Forecast – one fixed screen
-  /// Motif    – Christmas / own motif (one chosen, or all in turn)
+  /// Motif    – Christmas / own motif (one chosen, or the selected ones in turn)
   /// The mode is saved in the settings and survives a restart (numbers are
   /// stored – only append new modes).
   enum class Mode : uint8_t { Auto, Clock, Plane, Radar, Forecast, Rotate, Motif };
@@ -49,6 +49,9 @@ namespace Station {
 
   /// Id of the motif shown on the motif screen right now.
   uint16_t currentMotif();
+
+  /// Effect of the motif on the curtain now (Effects::pack), none elsewhere.
+  uint8_t currentFx();
 
   /// The picture the curtain should show now (web preview), row-major,
   /// curtain colour bytes. Returns false before the first picture.

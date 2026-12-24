@@ -82,7 +82,7 @@ namespace Settings {
     uint16_t fairyRefreshMin;     // send the same picture again (0 = never)
     // Motifs (added in 0.1.1 – new fields always at the end)
     uint16_t motifId;             // Motifs id shown on the motif screen
-    bool     motifCycle;          // go through all motifs in turn
+    bool     motifCycle;          // go through the selected motifs in turn
     uint16_t motifCycleS;         // seconds per motif when cycling
     // Time (added later – new fields always at the end)
     char     ntpServer[64];       // own NTP server, "" = pool.ntp.org + time.google.com
@@ -90,6 +90,14 @@ namespace Settings {
     // Parallel control: these curtains get the same picture, one after the
     // other (connect, send, disconnect). All empty = only fairyMac, link kept.
     char     fairyGroup[GROUP_MAX][18];
+    // Taken from petus 0.1.5 (redrawing speed, motif selection and movement).
+    // extMark tells real values from padding bytes of an older, shorter blob;
+    // a wrong mark resets everything below it to defaults.
+    uint16_t extMark;             // SETTINGS_EXT_MARK
+    uint8_t  fairySpeed;          // FAIRY_SPEED_*
+    uint16_t motifSelUser;        // own motifs selected for the playback, bit per slot
+    uint32_t motifSelBuiltin;     // built-in motifs selected, bit per id
+    uint8_t  motifFx[48];         // Effects::pack() per motif, index = Motifs::fxIndex()
   };
 
   /// Number of curtains in the parallel control list (entries are packed).

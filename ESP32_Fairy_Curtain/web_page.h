@@ -55,6 +55,8 @@ progress{width:100%}
 .mt{border:1px solid var(--ln);border-radius:10px;padding:6px;text-align:center;font-size:12px}.mt.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
 .mt canvas{width:100%;aspect-ratio:1;background:#0b0c0e;border-radius:6px;display:block;margin-bottom:4px}
 .mt .mb{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-top:4px}
+.mt select{width:100%;font-size:11px;padding:3px 4px;margin-top:4px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);border-radius:6px}
+.ms{display:flex;gap:5px;align-items:center;justify-content:center;cursor:pointer}.ms input{width:16px;height:16px;flex:none}
 .mt button{font:inherit;font-size:11px;padding:3px 7px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);border-radius:6px;cursor:pointer}
 #ecv{display:block;width:100%;max-width:400px;aspect-ratio:1;margin:0 auto;background:#0b0c0e;border-radius:10px;touch-action:none;cursor:crosshair}
 .pal{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:10px 0}
@@ -91,6 +93,7 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
   <div class="row"><label>Ovládat závěs<small>vypnuto = Bluetooth se uvolní pro aplikaci Hello Fairy</small></label><input type="checkbox" data-k="fairyOn"></div>
   <div class="row"><label>Adresa závěsu<small>prázdné = první nalezený „Hello Fairy“, pak se zapamatuje</small></label><input type="text" maxlength="17" placeholder="be:29:75:01:12:4d" data-k="fairyMac"></div>
   <div class="row"><label>Znovu poslat obrázek<small>minuty, 0 = nikdy; vrátí obrázek po přepnutí ovladačem</small></label><input type="number" min="0" max="1440" data-k="fairyRefresh"></div>
+  <div class="row"><label>Překreslování<small>nejrychlejší posílá jen změny; když se objeví chybné body, zvolte pomalejší</small></label><select data-k="fairySpeed" data-type="int"><option value="2">nejrychlejší</option><option value="1">rychlé</option><option value="0">pomalé, jistota</option></select></div>
  </div>
  <div class="card"><h2>Montáž</h2>
   <p class="mut">Když je obrázek otočený nebo zrcadlený, pusť testovací obrázek (bílý řádek nahoře i dole, barvy zleva červená → fialová) a oprav to tady.</p>
@@ -101,14 +104,17 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
 </section>
 
 <section id="s-motivy">
+ <div class="card"><h2>Přehrávání</h2>
+  <p class="mut">U každého motivu zaškrtněte, jestli se má promítat. Vybrané motivy se střídají dokola v režimu Motiv (záložka Stav) a při střídání obrazovek (záložka Displej).</p>
+  <div class="row"><label>Střídat vybrané motivy<small>jinak svítí jen jeden, zvolený tlačítkem Zobrazit</small></label><input type="checkbox" data-k="motifCycle"></div>
+  <div class="row"><label>Jeden motiv<small>sekundy, aspoň 10</small></label><input type="number" min="10" max="3600" data-k="motifCycleS"></div>
+  <div class="btns"><button class="btn sec" onclick="motSelAll(true)">Vybrat vše</button><button class="btn sec" onclick="motSelAll(false)">Zrušit výběr</button></div>
+  <p class="mut">Pod každým motivem jde vybrat pohyb a rychlost. Posun a blikání dělá závěs sám. Třpyt, sněžení a postupné kreslení posílá ESP32 krok za krokem, nejplynulejší jsou s překreslováním „nejrychlejší“ (záložka Závěs). Náhled je jen orientační.</p>
+  <p class="mut" id="mselcnt"></p>
+ </div>
  <div class="card"><h2>Vánoční knihovna</h2><div class="mgrid" id="mlib"></div>
   <div class="btns" id="mrest" hidden><button class="btn sec" onclick="motifsRestore()">Obnovit smazané motivy</button><span class="mut" id="mhid" style="align-self:center"></span></div></div>
  <div class="card"><h2>Moje motivy <span class="mut" id="mcnt"></span></h2><div class="mgrid" id="muser"></div><p class="mut" id="mnone">Zatím žádné. Nakreslete si vlastní v editoru níže.</p></div>
- <div class="card"><h2>Přehrávání</h2>
-  <p class="mut">Motiv ukáže režim <b>Motiv</b> na záložce Stav, nebo střídání obrazovek na záložce Displej.</p>
-  <div class="row"><label>Střídat všechny motivy<small>jinak jen ten vybraný</small></label><input type="checkbox" data-k="motifCycle"></div>
-  <div class="row"><label>Jeden motiv<small>sekundy, aspoň 10</small></label><input type="number" min="10" max="3600" data-k="motifCycleS"></div>
- </div>
  <div class="card"><h2>Editor</h2>
   <div class="row"><label>Název</label><input type="text" id="ename" maxlength="23" placeholder="Můj motiv"></div>
   <p class="mut" id="einfo"></p>
@@ -116,7 +122,7 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
   <div class="pal" id="epal"></div>
   <div class="row"><label>Vlastní barva<small>odstín, závěs neumí jas jednotlivých bodů</small></label><input type="range" id="ehue" min="0" max="180" value="45"></div>
   <div class="seg" id="etools"><button data-t="pen" class="on">Kreslit</button><button data-t="fill">Vyplnit plochu</button><button data-t="pick">Kapátko</button></div>
-  <div class="row"><label>Živě na závěsu<small>každá změna se pošle na závěs (asi 3 s zpoždění)</small></label><input type="checkbox" id="elive"></div>
+  <div class="row"><label>Živě na závěsu<small>každá změna se pošle na závěs (s malým zpožděním)</small></label><input type="checkbox" id="elive"></div>
   <div class="btns"><button class="btn" onclick="edSave(false)">Uložit</button><button class="btn sec" onclick="edSave(true)">Uložit jako nový</button>
    <button class="btn sec" onclick="edPreview()">Ukázat na závěsu</button><button class="btn sec" onclick="edNew()">Nový</button><button class="btn sec" onclick="edClear()">Vymazat</button></div>
  </div>
@@ -204,8 +210,8 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
   <div class="row"><label>Radar</label><input type="checkbox" data-k="rotRadar"></div>
   <div class="row"><label>Radar i bez deště<small>jinak se bez srážek v okruhu přeskočí</small></label><input type="checkbox" data-k="rotRadarDry"></div>
   <div class="row"><label>Letadlo<small>přeskočí se, když žádné neletí</small></label><input type="checkbox" data-k="rotPlane"></div>
-  <div class="row"><label>Motiv<small>vybraný vánoční nebo vlastní motiv</small></label><input type="checkbox" data-k="rotMotif"></div>
-  <div class="row"><label>Interval<small>sekundy na obrazovku, aspoň 10 – jeden obrázek se nahrává asi 3,5 s</small></label><input type="number" min="10" max="3600" data-k="rotS"></div>
+  <div class="row"><label>Motiv<small>motivy vybrané v záložce Motivy</small></label><input type="checkbox" data-k="rotMotif"></div>
+  <div class="row"><label>Interval<small>sekundy na obrazovku, aspoň 10</small></label><input type="number" min="10" max="3600" data-k="rotS"></div>
  </div>
  <div class="card"><h2>Jas</h2>
   <div class="row"><label>Ve dne <small id="bdv"></small></label><input type="range" min="1" max="100" data-k="brightDay" oninput="bdv.textContent=this.value+' %'"></div>
@@ -287,15 +293,18 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Závěs ukazuje výřez 20 × 20 bodů kolem polohy (asi 120 × 120 km), bílý bod je poloha. Jen nejnovější snímek – animace by byla na závěs příliš pomalá.':'The curtain shows 20 × 20 points around the position (about 120 × 120 km), the white point is the position. Only the newest frame – an animation would be too slow for the curtain.',
 'Barva času':'Time colour','pod časem, malým písmem':'below the time, small digits','Barva data':'Date colour',
 'Závěs neumí jas jednotlivých bodů, jen barvu – proto žádné vteřiny ani stíny.':'The curtain has no per-point brightness, only colour – so no seconds and no shading.',
-'sekundy na obrazovku, aspoň 10 – jeden obrázek se nahrává asi 3,5 s':'seconds per screen, at least 10 – one picture takes about 3.5 s to upload',
+'sekundy na obrazovku, aspoň 10':'seconds per screen, at least 10',
 'bílá':'white','červená':'red','oranžová':'orange','žlutá':'yellow','zelená':'green','tyrkysová':'cyan','modrá':'blue','fialová':'violet','růžová':'pink','Londýn':'London','Východní Evropa':'Eastern Europe','vlastní…':'custom…',
 'Motivy':'Motifs','Motiv':'Motif','Vánoční knihovna':'Christmas library','Obnovit smazané motivy':'Restore deleted motifs','Moje motivy':'My motifs','Zatím žádné. Nakreslete si vlastní v editoru níže.':'None yet. Draw your own in the editor below.',
-'Přehrávání':'Playback','Motiv ukáže režim':'A motif is shown by the','na záložce Stav, nebo střídání obrazovek na záložce Displej.':'mode on the Status tab, or by the screen rotation on the Display tab.',
-'Střídat všechny motivy':'Go through all motifs','jinak jen ten vybraný':'otherwise only the chosen one','Jeden motiv':'One motif','sekundy, aspoň 10':'seconds, at least 10',
+'Přehrávání':'Playback','U každého motivu zaškrtněte, jestli se má promítat. Vybrané motivy se střídají dokola v režimu Motiv (záložka Stav) a při střídání obrazovek (záložka Displej).':'Tick the motifs you want to show. The selected ones take turns in the Motif mode (Status tab) and in the screen rotation (Display tab).',
+'Střídat vybrané motivy':'Go through the selected motifs','jinak svítí jen jeden, zvolený tlačítkem Zobrazit':'otherwise only the one chosen with the Show button','Vybrat vše':'Select all','Zrušit výběr':'Select none',
+'Pod každým motivem jde vybrat pohyb a rychlost. Posun a blikání dělá závěs sám. Třpyt, sněžení a postupné kreslení posílá ESP32 krok za krokem, nejplynulejší jsou s překreslováním „nejrychlejší“ (záložka Závěs). Náhled je jen orientační.':'Choose a movement and its speed under each motif. Scrolling and blinking are done by the curtain itself. Twinkle, snowfall and drawing line by line are sent step by step by the ESP32 and run best with redrawing set to "fastest" (Curtain tab). The preview is only approximate.',
+'Překreslování':'Redrawing','nejrychlejší posílá jen změny; když se objeví chybné body, zvolte pomalejší':'the fastest sends only changes; if wrong points appear, choose a slower one','nejrychlejší':'fastest','rychlé':'fast','pomalé, jistota':'slow, safest',
+'Jeden motiv':'One motif','sekundy, aspoň 10':'seconds, at least 10',
 'Editor':'Editor','Název':'Name','Můj motiv':'My motif','Vlastní barva':'Custom colour','odstín, závěs neumí jas jednotlivých bodů':'hue, the curtain has no per-point brightness',
-'Kreslit':'Draw','Vyplnit plochu':'Fill area','Kapátko':'Pick colour','Živě na závěsu':'Live on the curtain','každá změna se pošle na závěs (asi 3 s zpoždění)':'every change is sent to the curtain (about 3 s delay)',
+'Kreslit':'Draw','Vyplnit plochu':'Fill area','Kapátko':'Pick colour','Živě na závěsu':'Live on the curtain','každá změna se pošle na závěs (s malým zpožděním)':'every change is sent to the curtain (with a small delay)',
 'Uložit':'Save','Uložit jako nový':'Save as new','Ukázat na závěsu':'Show on the curtain','Nový':'New','Vymazat':'Clear',
-'vybraný vánoční nebo vlastní motiv':'the chosen Christmas or own motif'};
+'motivy vybrané v záložce Motivy':'the motifs selected on the Motifs tab'};
 let lang='cs';const L=(c,e)=>lang=='en'?e:c;
 // Swap every known text node / placeholder to the current language (the Czech
 // original is kept on the node, so switching back works too).
@@ -382,11 +391,12 @@ async function status(){try{const s=await api('/api/status');
   [L('Déšť v okruhu','Rain nearby'),r.nearby?`${L('ano','yes')} – ${r.nearestKm} km, ${L('až','up to')} ${r.maxDbz} dBZ`:L('ne','no')],
   [L('Paměť','Memory'),`${Math.round(s.heap/1024)} kB ${L('volné, největší blok','free, largest block')} ${Math.round(s.heapMax/1024)} kB`],[L('Běží','Uptime'),fmtUp(s.uptime)]].filter((x,i)=>!s.lite||i<2||i>5));
  const c=s.curtain||{},cs=CST[c.state]||[c.state,c.state];
- preview(s.frame);$('#pvt').textContent=(lang=='en'?s.screen:(SCR[s.screen]||s.screen))+' · '+L(cs[0],cs[1]);
+ if(s.fx&&s.frame){const k=s.frame+s.fx+s.fxSpeed;if(!PVF||PVF.k!=k){PVF=fxNew(hexToPx(s.frame),s.fx,s.fxSpeed);PVF.k=k}}else{PVF=null;preview(s.frame)}
+ $('#pvt').textContent=(lang=='en'?s.screen:(SCR[s.screen]||s.screen))+' · '+L(cs[0],cs[1]);
  const er=c.error?(CERR[c.error]||[c.error,c.error]):null;
  kv($('#cst'),[[L('Stav','State'),L(cs[0],cs[1])+(c.connectedS!==undefined?` (${fmtUp(c.connectedS)})`:'')],[L('Závěs','Curtain'),c.addr?`${c.name||''} ${c.addr} · ${c.rssi} dBm`:'–'],
   [L('Typ','Type'),c.fw?`fw ${c.fw} · ${c.model} · ${c.leds} LED ${c.cols}×${c.rows}`+(c.mismatch?L(' · POZOR: není to závěs 20×20',' · WARNING: not the 20×20 curtain'):''):'–'],
-  ['MTU',c.mtu||'–'],[L('Obrázky','Pictures'),`${c.uploads||0} ${L('odesláno','sent')}`+(c.uploadFails?`, ${c.uploadFails} ${L('přerušeno','interrupted')}`:'')+(c.lastUploadAgo!==undefined?` · ${L('poslední před','last')} ${c.lastUploadAgo} s (${(c.lastUploadMs/1000).toFixed(1)} s)`:'')],
+  ['MTU',c.mtu||'–'],[L('Obrázky','Pictures'),`${c.uploads||0} ${L('odesláno','sent')}`+(c.uploadFails?`, ${c.uploadFails} ${L('přerušeno','interrupted')}`:'')+(c.lastUploadAgo!==undefined?` · ${L('poslední před','last')} ${c.lastUploadAgo} s (${(c.lastUploadMs/1000).toFixed(1)} s${c.lastKind?', '+L({full:'celý',lit:'celý, rychle',changes:'jen změny'}[c.lastKind]||'',{full:'whole',lit:'whole, fast',changes:'changes only'}[c.lastKind]||''):''}${c.lastSteps?`, ${L('potvrzeno','answered')} ${c.lastAcks}/${c.lastSteps}`:''})`:'')],
   [L('Napájení','Power'),(c.power?L('zapnuto','on'):L('vypnuto','off'))+` · ${L('jas','brightness')} ${c.bright} %`],
   [L('Poslední chyba','Last error'),er?`${L(er[0],er[1])} (${L('před','')} ${c.errorAgo} s${lang=='en'?' ago':''})`:'–']]);
  seenDraw(c);groupDraw(c);
@@ -434,28 +444,59 @@ const pxToHex=a=>a.map(c=>c.toString(16).padStart(2,'0')).join('');
 function drawPx(cv,px){const g=cv.getContext('2d'),d=cv.width/20;g.clearRect(0,0,cv.width,cv.height);
  for(let i=0;i<400;i++){const c=px[i];g.fillStyle=pxCss(c);g.beginPath();g.arc((i%20+.5)*d,(Math.floor(i/20)+.5)*d,d*(c==254?.18:.4),0,7);g.fill()}}
 async function thumb(id){if(!TH[id]){const m=await api('/api/motif?id='+id);TH[id]=hexToPx(m.px)}return TH[id]}
+// Movement of a motif (numbers as in effects.h). The page only imitates it.
+const FXN=[['bez pohybu','no movement'],['doleva','left'],['doprava','right'],['nahoru','up'],['dolů','down'],['blikání','blinking'],['třpyt','twinkle'],['sněžení','snowfall'],['postupně','line by line']];
+const FXS=[['pomalu','slow'],['středně','medium'],['rychle','fast']];
+const fxOpt=(a,v)=>a.map((t,i)=>`<option value="${i}"${i==v?' selected':''}>${L(t[0],t[1])}</option>`).join('');
+const rnd=n=>Math.floor(Math.random()*n);
+function fxNew(px,fx,speed){return{px,fx,ms:(fx>5?[1500,800,300]:fx==5?[900,500,250]:[400,200,100])[speed]||800,n:0,t:0,fl:Array.from({length:14},()=>[rnd(20),rnd(20)])}}
+function fxStep(o){const p=o.px,n=o.n++;
+ if(o.fx<5){const s=n%20,q=o.fx==1?[s,0]:o.fx==2?[20-s,0]:o.fx==3?[0,s]:[0,20-s];return p.map((_,i)=>p[((i/20|0)+q[1])%20*20+(i%20+q[0])%20])}
+ if(o.fx==5)return n%2?new Array(400).fill(254):p;
+ const lit=[];p.forEach((c,i)=>{if(c!=254)lit.push(i)});const f=p.slice();if(!lit.length&&o.fx!=7)return f;
+ if(o.fx==6){for(let k=Math.min(36,Math.max(3,lit.length/10|0));k--;){const i=lit[rnd(lit.length)];f[i]=p[i]==255?254:255}}
+ else if(o.fx==7){const over=400-lit.length<100;o.fl.forEach(k=>{if(++k[1]>19){k[1]=0;k[0]=rnd(20)}const i=k[1]*20+k[0];if(over||p[i]==254)f[i]=255})}
+ else{const a=lit[0]/20|0,b=lit[lit.length-1]/20|0,e=(a+n%(b-a+9)+1)*20;for(let i=e;i<400;i++)f[i]=254}
+ return f}
+const FXT={};let PVF=null;                       // running previews: tiles by motif id, status page
+function fxTile(m){delete FXT[m.id];const c=$(`.mt[data-id="${m.id}"] canvas`),px=TH[m.id];if(!c||!px)return;drawPx(c,px);if(m.fx)FXT[m.id]=fxNew(px,m.fx,m.speed)}
+setInterval(()=>{if(document.hidden)return;const t=Date.now();
+ if($('#s-motivy').classList.contains('on'))for(const id in FXT){const o=FXT[id];if(t-o.t<o.ms)continue;const c=$(`.mt[data-id="${id}"] canvas`);if(c){o.t=t;drawPx(c,fxStep(o))}}
+ if(PVF&&t-PVF.t>=PVF.ms){PVF.t=t;preview(pxToHex(fxStep(PVF)))}},100);
+// Selection for the playback; ticking a motif switches the playback on.
+const motSel=b=>api('/api/motif/select',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+function motCyc(on){cfg.motifCycle=on;$('[data-k=motifCycle]').checked=on;const a=MOT.builtin.concat(MOT.user),n=a.filter(m=>m.on).length;
+ $('#mselcnt').textContent=L('Vybráno','Selected')+` ${n} / ${a.length}`}
+async function motSelAll(all){try{const r=await motSel({all});MOT.builtin.concat(MOT.user).forEach(m=>m.on=all);$$('.ms input').forEach(c=>c.checked=all);motCyc(r.cycle)}catch(e){toast(L('Chyba: ','Error: ')+e.message)}}
 function tile(m,user){const d=document.createElement('div');d.className='mt'+(MOT.chosen==m.id?' on':'');d.dataset.id=m.id;
  const nm=String(m.name).replace(/</g,'&lt;'),own=user||!m.fixed;   // fixed = "PF <year>", drawn in code
- d.innerHTML=`<canvas width="100" height="100"></canvas><div>${nm}${m.edited?` <span class="mut" title="${L('upraveno','edited')}">✎</span>`:''}</div><div class="mb"><button data-a="show">${L('Zobrazit','Show')}</button><button data-a="edit">${own?L('Upravit','Edit'):L('Upravit kopii','Edit a copy')}</button>${m.edited?`<button data-a="orig" title="${L('Vrátit původní obrázek','Back to the original picture')}">${L('Originál','Original')}</button>`:''}<button data-a="del">${L('Smazat','Delete')}</button></div>`;
+ d.innerHTML=`<canvas width="100" height="100"></canvas><label class="ms"><input type="checkbox"${m.on?' checked':''}> ${nm}${m.edited?` <span class="mut" title="${L('upraveno','edited')}">✎</span>`:''}</label><select data-a="fx" aria-label="${L('Pohyb','Movement')}">${fxOpt(FXN,m.fx)}</select><select data-a="sp" aria-label="${L('Rychlost','Speed')}"${m.fx?'':' hidden'}>${fxOpt(FXS,m.speed)}</select><div class="mb"><button data-a="show">${L('Zobrazit','Show')}</button><button data-a="edit">${own?L('Upravit','Edit'):L('Upravit kopii','Edit a copy')}</button>${m.edited?`<button data-a="orig" title="${L('Vrátit původní obrázek','Back to the original picture')}">${L('Originál','Original')}</button>`:''}<button data-a="del">${L('Smazat','Delete')}</button></div>`;
  if(m.edited)d.querySelector('[data-a=orig]').onclick=async()=>{if(!confirm(L('Vrátit motivu ','Put back the original picture of ')+m.name+L(' původní obrázek? Úpravy se ztratí.','? The edits are lost.')))return;
   try{await api('/api/motif/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})});toast(L('Vráceno','Restored'))}catch(e){toast(L('Chyba: ','Error: ')+e.message);return}
   delete TH[m.id];if(ed.id==m.id){ed.px=(await thumb(m.id)).slice();edDraw()}motifsLoad()};
- d.querySelector('[data-a=show]').onclick=async()=>{await post('/api/motif/show',{id:m.id});MOT.chosen=m.id;$$('.mt').forEach(t=>t.classList.toggle('on',t.dataset.id==m.id));status()};
+ d.querySelector('.ms input').onchange=async e=>{const on=e.target.checked;try{const r=await motSel({id:m.id,on});m.on=on;motCyc(r.cycle)}catch(x){e.target.checked=!on;toast(L('Chyba: ','Error: ')+x.message)}};
+ const fs=d.querySelector('[data-a=fx]'),ss=d.querySelector('[data-a=sp]');
+ fs.onchange=ss.onchange=async()=>{const fx=+fs.value,speed=+ss.value;
+  try{await api('/api/motif/fx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id,fx,speed})});m.fx=fx;m.speed=speed;fxTile(m)}
+  catch(x){fs.value=m.fx;ss.value=m.speed;toast(L('Chyba: ','Error: ')+x.message)}
+  ss.hidden=!+fs.value};
+ d.querySelector('[data-a=show]').onclick=async()=>{await post('/api/motif/show',{id:m.id});motCyc(false);MOT.chosen=m.id;$$('.mt').forEach(t=>t.classList.toggle('on',t.dataset.id==m.id));status()};
  d.querySelector('[data-a=edit]').onclick=async()=>{const px=await thumb(m.id);ed.px=px.slice();ed.id=own?m.id:null;
   $('#ename').value=own?m.name:m.name+L(' (kopie)',' (copy)');edDraw();edInfo();$('#ecv').scrollIntoView({behavior:'smooth'})};
  d.querySelector('[data-a=del]').onclick=async()=>{if(!confirm(L('Smazat motiv ','Delete the motif ')+m.name+'?'+(user?'':
    L(' Z knihovny jde kdykoli obnovit.',' It can be restored to the library any time.'))))return;
   try{await api('/api/motif/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})});toast(L('Smazáno','Deleted'))}
   catch(e){toast(String(e.message).includes('last')?L('Poslední motiv nejde smazat','The last motif cannot be deleted'):L('Chyba: ','Error: ')+e.message);return}
-  if(user){delete TH[m.id];if(ed.id==m.id){ed.id=null;edInfo()}}motifsLoad()};
+  delete FXT[m.id];if(user){delete TH[m.id];if(ed.id==m.id){ed.id=null;edInfo()}}motifsLoad()};
  return d}
 async function motifsRestore(){try{const r=await api('/api/motif/restore',{method:'POST'});toast(L('Obnoveno: ','Restored: ')+r.restored)}catch(e){toast(L('Chyba: ','Error: ')+e.message)}motifsLoad()}
 async function motifsLoad(){try{MOT=await api('/api/motifs')}catch(e){return}
  const lib=$('#mlib'),us=$('#muser');lib.innerHTML='';us.innerHTML='';
  MOT.builtin.forEach(m=>lib.appendChild(tile(m,false)));MOT.user.forEach(m=>us.appendChild(tile(m,true)));
- $('#mcnt').textContent=`${MOT.user.length}/${MOT.userMax}`;$('#mnone').hidden=MOT.user.length>0;
+ motCyc(MOT.cycle);$('#mcnt').textContent=`${MOT.user.length}/${MOT.userMax}`;$('#mnone').hidden=MOT.user.length>0;
  $('#mrest').hidden=!MOT.hidden;$('#mhid').textContent=MOT.hidden?L('smazáno: ','deleted: ')+MOT.hidden:'';
- for(const m of MOT.builtin.concat(MOT.user)){try{const px=await thumb(m.id);const c=$(`.mt[data-id="${m.id}"] canvas`);if(c)drawPx(c,px)}catch(e){}}}
+ for(const k in FXT)delete FXT[k];
+ for(const m of MOT.builtin.concat(MOT.user)){try{await thumb(m.id);fxTile(m)}catch(e){}}}
 // Editor: 20x20 colour bytes (0..180 hue/2, 254 off, 255 white)
 const ed={px:new Array(400).fill(254),id:null,col:255,tool:'pen',down:false,t:0};
 function edDraw(){drawPx($('#ecv'),ed.px);const g=$('#ecv').getContext('2d'),d=20;g.strokeStyle='rgba(255,255,255,.06)';
@@ -494,5 +535,5 @@ async function edSave(asNew){const name=$('#ename').value.trim();if(!name){toast
   t.includes('flash')?L('Paměť je plná, smažte vlastní motiv nebo vraťte nějaký originál','Memory full, delete an own motif or put back an original'):
   t.includes('not editable')?L('Tento motiv nejde přepsat – uložte ho jako nový','This motif cannot be overwritten – save it as new'):L('Chyba: ','Error: ')+t)}}
 edPal();edDraw();edInfo();
-tab(location.hash.slice(1)||'stav');load().then(status);setInterval(status,2000);
+tab(location.hash.slice(1)||'stav');load().then(()=>{if($('#s-motivy').classList.contains('on'))motifsLoad();status()});setInterval(status,2000);
 </script></body></html>)HTML";

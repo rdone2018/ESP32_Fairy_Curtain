@@ -11,6 +11,7 @@
  *   AA 01 00 AB                 status request      -> AA 01 len …
  *   AA 02 01 01 AE / 00 AD      power on / off      -> ACK AA 02 00 AC
  *   AA D0 04 dir bri spd act    DIY picture control (act 3 clear, 0 draw, 4 end, 1 show)
+ *                               dir of "show" = movement, FAIRY_MOVE_* in config.h
  *   AA DA n  01 (idxH idxL col)*  pixels, up to 79 per packet, idx = x * 20 + y
  */
 #include "fairy_ble.h"
@@ -51,9 +52,17 @@ constexpr uint8_t DIY_DRAW  = 0x00;
 constexpr uint8_t DIY_CLEAR = 0x03;
 constexpr uint8_t DIY_END   = 0x04;
 
-constexpr uint8_t PIXELS_PER_PACKET = 79;       // 4 + 1 + 79 * 3 + ... = 242 B
-constexpr uint8_t PIXEL_PACKETS     = 6;        // 5 x 79 + 5 = 400
+constexpr uint8_t PIXELS_PER_PACKET = 79;       // official app: 4 + 1 + 79 * 3 = 242 B
 constexpr uint8_t SEEN_MAX          = 6;
+
+// What the curtain does with the picture (device directions)
+struct Play {
+  uint8_t bright = 100;
+  uint8_t move   = FAIRY_MOVE_STILL;
+  uint8_t speed  = 100;
+  bool operator==(const Play& o) const { return bright == o.bright && move == o.move && speed == o.speed; }
+  bool operator!=(const Play& o) const { return !(*this == o); }
+};
 
 // -----------------------------------------------------------------------------
 //  Shared state (main loop / web  <->  BLE task)
@@ -65,6 +74,7 @@ struct Wanted {
   uint8_t  bright    = 100;   // percent
   bool     power     = true;
   uint8_t  music     = 0;      // curtain's own music mode 1..4 (microphone) instead of the picture, 0 off
+  FairyBle::Motion motion;
 };
 
 struct Seen {
@@ -92,6 +102,9 @@ struct Info {
   uint32_t connectedAtMs = 0;
   uint32_t uploads = 0, uploadFails = 0, links = 0;
   uint32_t lastUploadMs = 0, lastUploadDur = 0;
+  char     lastKind[8] = "";       // full / lit / changes
+  uint8_t  lastPackets = 0, lastSteps = 0, lastAcks = 0;
+  uint32_t shownVersion = 0;       // Wanted::version on the curtain(s), 0 = none
   Seen     seen[SEEN_MAX];
   uint8_t  seenCount = 0;
   uint32_t lastScanMs = 0;
@@ -109,7 +122,7 @@ struct Member {
   uint32_t backoff, nextTryMs;
   bool     shown;             // what this curtain shows (like the single link)
   uint32_t shownVersion, shownMount, lastUploadMs, okAtMs;
-  uint8_t  shownBright;
+  Play     shownPlay;         // brightness and movement
   int8_t   shownPower;        // -1 unknown
   uint8_t  shownMusic;        // music mode sent, 0 none (no picture shown then)
   char     error[24];
@@ -126,6 +139,8 @@ uint32_t          s_groupScanMs  = 0;
 volatile bool     s_reconnectReq = false;
 volatile bool     s_forgetReq    = false;
 volatile bool     s_scanReq      = false;
+
+bool connectedState(State st) { return st == State::Ready || st == State::Sending; }
 
 void lock()   { xSemaphoreTake(s_mx, portMAX_DELAY); }
 void unlock() { xSemaphoreGive(s_mx); }
@@ -159,6 +174,13 @@ NimBLERemoteCharacteristic*  s_cmd    = nullptr;
 bool                         s_writeWithResponse = false;
 volatile bool                s_disconnected = false;
 volatile int                 s_discReason   = 0;
+
+// The picture on the curtain in device order (index = x * 20 + y). Valid only
+// while the link is up and nothing else (IR remote) changed the curtain.
+uint8_t s_onCurtain[CURTAIN_PIXELS];
+bool    s_onCurtainOk = false;
+bool    s_diyAnswers  = true;        // does the curtain answer the short commands?
+uint8_t s_traceUploads = 0;          // log the answers of the first uploads
 
 class ClientCallbacks : public NimBLEClientCallbacks {
   void onDisconnect(NimBLEClient* client, int reason) override {
@@ -216,9 +238,8 @@ bool sendCmd(uint8_t cmd, const uint8_t* payload, uint8_t n) {
   return writeRaw(buf, buildPacket(buf, cmd, payload, n));
 }
 
-bool sendDiy(uint8_t action, uint8_t bright = 100) {
-  // direction 0 (still), brightness, speed 100, action
-  const uint8_t p[4] = { 0x00, bright, 0x64, action };
+bool sendDiy(uint8_t action, const Play& play = Play()) {
+  const uint8_t p[4] = { play.move, play.bright, play.speed, action };
   return sendCmd(CMD_DIY, p, sizeof(p));
 }
 
@@ -300,6 +321,7 @@ void closeLink() {
   }
   s_cmd = nullptr;
   s_disconnected = false;
+  s_onCurtainOk = false;
   xQueueReset(s_queue);
 }
 
@@ -399,7 +421,7 @@ bool connectLink(const NimBLEAddress& target, const std::string& name, int rssi)
     return false;
   }
 
-  // --- MTU: one picture packet is 242 B ---
+  // --- MTU: a picture packet has up to 242 B ---
   uint16_t mtu = s_client->getMTU();
   if (mtu < FAIRY_MTU_MIN) {
     s_client->exchangeMTU();
@@ -552,49 +574,163 @@ bool pause(uint32_t ms) {
   return linkAlive();
 }
 
-// The whole picture, in the order and with the pauses of the official app.
-bool upload(const Frame& view, uint8_t bright, const Settings::Values& cfg) {
+// --- Picture upload ----------------------------------------------------------
+struct Steps { uint8_t sent = 0, acked = 0; };
+
+// Wait until the curtain answers command cmd, at most timeoutMs. The answer is
+// any valid packet with the same command byte (AA cmd 00 cs, or an echo).
+// Returns false only when the link is gone; no answer is not an error.
+bool settle(uint8_t cmd, uint32_t timeoutMs, Steps& st) {
+  const uint32_t start = millis();
+  st.sent++;
+  Notif n;
+  for (;;) {
+    if (!linkAlive()) return false;
+    const uint32_t gone = millis() - start;
+    if (gone >= timeoutMs) return true;
+    const uint32_t left = timeoutMs - gone;
+    if (xQueueReceive(s_queue, &n, pdMS_TO_TICKS(left < 20 ? left : 20) + 1) != pdTRUE) continue;
+    uint8_t c = 0xFF;
+    handle(n, &c);
+    const bool match = n.len >= 4 && n.data[0] == 0xAA && n.data[1] == cmd;
+    if (s_traceUploads) {
+      DEBUG_LOG("BLE", "  answer to %02X after %lu ms: %02X %02X %02X %02X (%u B)%s", cmd,
+                (unsigned long)(millis() - start), n.data[0], n.data[1], n.data[2], n.data[3],
+                n.len, match ? "" : "  - something else");
+    }
+    if (match) { st.acked++; return pause(FAIRY_ACK_GAP_MS); }
+  }
+}
+
+// One step of the upload. Safe: the full pause. Fast: until the answer, the
+// pause is only the time-out – never slower than the safe upload.
+bool step(bool fast, uint8_t cmd, uint32_t waitMs, Steps& st) {
+  return fast ? settle(cmd, waitMs, st) : pause(waitMs);
+}
+
+// Picture in the curtain's own order, mounting corrections applied.
+void toDevice(const Frame& view, const Settings::Values& cfg, uint8_t* out) {
   Frame f;
   Draw::transform(view, f, cfg.fairyRotation, cfg.fairyFlipH, cfg.fairyFlipV);
-
-  // 6 packets, pixels in device order (column-major: index = x * 20 + y)
-  static uint8_t pkt[PIXEL_PACKETS][4 + 1 + PIXELS_PER_PACKET * 3];
-  size_t len[PIXEL_PACKETS];
-  uint16_t idx = 0;
-  for (uint8_t k = 0; k < PIXEL_PACKETS; k++) {
-    uint8_t payload[1 + PIXELS_PER_PACKET * 3];
-    uint8_t n = 0;
-    payload[n++] = 0x01;                          // DIY canvas slot
-    for (uint8_t i = 0; i < PIXELS_PER_PACKET && idx < CURTAIN_PIXELS; i++, idx++) {
-      const uint8_t x = idx / CURTAIN_H, y = idx % CURTAIN_H;
-      uint8_t c = f.get(x, y);
-      if (!Draw::validColor(c)) c = PX_OFF;
-      payload[n++] = idx >> 8;
-      payload[n++] = idx & 0xFF;
-      payload[n++] = c;
-    }
-    len[k] = buildPacket(pkt[k], CMD_PIXELS, payload, n);
+  for (uint16_t i = 0; i < CURTAIN_PIXELS; i++) {
+    const uint8_t c = f.get(i / CURTAIN_H, i % CURTAIN_H);
+    out[i] = Draw::validColor(c) ? c : PX_OFF;
   }
+}
+
+// Brightness and movement for the curtain, mounting corrections applied to
+// the direction the same way Draw::transform() applies them to the picture.
+Play toPlay(uint8_t bright, const FairyBle::Motion& m, const Settings::Values& cfg) {
+  Play p;
+  p.bright = bright;
+  if (!m.dx && !m.dy && !m.blink) return p;
+  p.speed = m.speed;
+  if (m.blink) { p.move = FAIRY_MOVE_BLINK; return p; }
+  int8_t x = m.dx, y = m.dy;
+  for (uint8_t t = 0; t < (cfg.fairyRotation / 90) % 4; t++) { const int8_t nx = -y; y = x; x = nx; }
+  if (cfg.fairyFlipH) x = -x;
+  if (cfg.fairyFlipV) y = -y;
+  p.move = x < 0 ? FAIRY_MOVE_LEFT : x > 0 ? FAIRY_MOVE_RIGHT : y < 0 ? FAIRY_MOVE_UP : FAIRY_MOVE_DOWN;
+  return p;
+}
+
+// Send a picture. FAIRY_SPEED_SAFE copies the official app: clear, all 400
+// points, fixed pauses. FAST sends only the lit points after the clear, each
+// packet as soon as the previous one is answered. DELTA sends
+// only the points that differ and does not clear – unless full is set.
+// quiet: a step of an effect, logged only now and then.
+bool upload(const Frame& view, const Play& play, const Settings::Values& cfg, bool full, bool quiet) {
+  static uint8_t want[CURTAIN_PIXELS];             // BLE task only, off the stack
+  static uint8_t pkt[4 + 1 + PIXELS_PER_PACKET * 3];
+  static uint8_t payload[1 + PIXELS_PER_PACKET * 3];
+  toDevice(view, cfg, want);
+
+  const bool    fast = cfg.fairySpeed != FAIRY_SPEED_SAFE;
+  const uint8_t per  = PIXELS_PER_PACKET;
+  uint16_t lit = 0, changed = 0;
+  for (uint16_t i = 0; i < CURTAIN_PIXELS; i++) {
+    if (want[i] != PX_OFF)          lit++;
+    if (want[i] != s_onCurtain[i])  changed++;
+  }
+  // Changes only: when the curtain's picture is known and it is not more work
+  // A step of an effect never clears – the curtain would flash
+  const bool delta = cfg.fairySpeed == FAIRY_SPEED_DELTA && s_onCurtainOk && !full &&
+                     (quiet || (changed + per - 1) / per <= (lit + per - 1) / per);
+  const char* kind = !fast ? "full" : delta ? "changes" : "lit";
 
   const uint32_t t0 = millis();
+  Steps    st;
+  uint8_t  packets = 0;
+  bool     ok = true;
+  s_onCurtainOk = false;                           // unknown until all is sent
   xQueueReset(s_queue);
-  bool ok = sendDiy(DIY_CLEAR) && pause(16) &&
-            sendDiy(DIY_DRAW)  && pause(FAIRY_DRAW_SETTLE_MS);
-  for (uint8_t k = 0; ok && k < PIXEL_PACKETS; k++) {
-    ok = writeRaw(pkt[k], len[k]);
-    if (ok && k + 1 < PIXEL_PACKETS) ok = pause(FAIRY_PIXEL_GAP_MS);
-  }
-  ok = ok && pause(FAIRY_PROCESS_MS) &&
-       sendDiy(DIY_END) && pause(20) &&
-       sendDiy(DIY_SHOW, bright) && pause(200);
-  drain();
 
+  // A short command and its answer. The answer needs a moment on the air, so
+  // it may take longer than the app's pause – unless this curtain never answers.
+  uint8_t diyAnswers = 0;
+  auto diy = [&](uint8_t action, uint32_t waitMs) {
+    xQueueReset(s_queue);                          // a late answer is not this one's
+    if (!sendDiy(action)) return false;
+    if (fast && s_diyAnswers && waitMs < FAIRY_ACK_WAIT_MS) waitMs = FAIRY_ACK_WAIT_MS;
+    const uint8_t before = st.acked;
+    const bool alive = step(fast, CMD_DIY, waitMs, st);
+    diyAnswers += st.acked - before;
+    return alive;
+  };
+  uint8_t n = 1;
+  payload[0] = 0x01;                               // DIY canvas slot
+  auto flush = [&](uint32_t waitMs) {
+    const size_t len = buildPacket(pkt, CMD_PIXELS, payload, n);
+    n = 1;
+    packets++;
+    xQueueReset(s_queue);
+    return writeRaw(pkt, len) && step(fast, CMD_PIXELS, waitMs, st);
+  };
+
+  if (!delta) ok = diy(DIY_CLEAR, FAIRY_CMD_GAP_MS);
+  ok = ok && diy(DIY_DRAW, FAIRY_DRAW_SETTLE_MS);
+  for (uint16_t i = 0; ok && i < CURTAIN_PIXELS; i++) {
+    if (!(delta ? want[i] != s_onCurtain[i] : (!fast || want[i] != PX_OFF))) continue;
+    if (n == 1 + per * 3) ok = flush(FAIRY_PIXEL_GAP_MS);
+    payload[n++] = i >> 8;
+    payload[n++] = i & 0xFF;
+    payload[n++] = want[i];
+  }
+  // The last packet: a whole picture gets the long pause of the app
+  if (ok && n > 1) ok = flush(delta ? FAIRY_PIXEL_GAP_MS : FAIRY_PROCESS_MS);
+  ok = ok && diy(DIY_END, FAIRY_CMD_GAP_MS) && sendDiy(DIY_SHOW, play) &&
+       (fast || pause(FAIRY_SHOW_MS));
+  if (ok && fast) s_diyAnswers = diyAnswers > 0;
+
+  const uint32_t dur = millis() - t0;
   lock();
-  if (ok) { s_info.uploads++; s_info.lastUploadMs = millis(); s_info.lastUploadDur = millis() - t0; }
-  else    { s_info.uploadFails++; }
+  if (ok) {
+    s_info.uploads++;
+    s_info.lastUploadMs  = millis();
+    s_info.lastUploadDur = dur;
+    snprintf(s_info.lastKind, sizeof(s_info.lastKind), "%s", kind);
+    s_info.lastPackets = packets;
+    s_info.lastSteps   = st.sent;
+    s_info.lastAcks    = st.acked;
+  } else {
+    s_info.uploadFails++;
+  }
   unlock();
-  if (ok) DEBUG_LOG("BLE", "Picture sent in %lu ms (brightness %u %%)", (unsigned long)(millis() - t0), bright);
-  else    { DEBUG_LOG("BLE", "Picture upload aborted – will be sent again"); setError("write"); }
+  if (ok) {
+    memcpy(s_onCurtain, want, sizeof(want));
+    s_onCurtainOk = true;
+    if (s_traceUploads) s_traceUploads--;
+    static uint32_t s_quietLogMs = 0;
+    if (!quiet || millis() - s_quietLogMs >= FAIRY_ANIM_LOG_MS) {
+      if (quiet) s_quietLogMs = millis();
+      DEBUG_LOG("BLE", "%s sent in %lu ms (%s, %u packets, %u points, answers %u/%u, brightness %u %%, movement %u)",
+                quiet ? "Effect step" : "Picture", (unsigned long)dur, kind, packets,
+                !fast ? CURTAIN_PIXELS : delta ? changed : lit, st.acked, st.sent, play.bright, play.move);
+    }
+  } else {
+    DEBUG_LOG("BLE", "Picture upload aborted – will be sent again");
+    setError("write");
+  }
   return ok;
 }
 
@@ -618,7 +754,7 @@ void syncGroup(const Settings::Values& cfg) {
   for (uint8_t k = 0; k < n; k++) {
     const int old = groupIndex(cfg.fairyGroup[k]);
     if (old >= 0) { next[k] = s_group[old]; continue; }
-    memset(&next[k], 0, sizeof(Member));
+    next[k] = Member{};                          // all zero
     snprintf(next[k].addr, sizeof(next[k].addr), "%s", cfg.fairyGroup[k]);
     next[k].addrType   = -1;
     next[k].shownPower = -1;
@@ -636,11 +772,11 @@ void syncGroup(const Settings::Values& cfg) {
 bool memberDue(const Member& m, const Wanted& w, uint32_t mount, const Settings::Values& cfg) {
   if (m.shownPower != (w.power ? 1 : 0)) return true;
   if (!w.power) return false;
-  if (w.music) return m.shownMusic != w.music || m.shownBright != w.bright;
+  if (w.music) return m.shownMusic != w.music || m.shownPlay.bright != w.bright;
   if (m.shownMusic) return true;                 // music off: picture again
   if (!m.shown || m.shownVersion != w.version || m.shownMount != mount) return true;
   if (cfg.fairyRefreshMin && millis() - m.lastUploadMs >= cfg.fairyRefreshMin * 60000UL) return true;
-  return m.shownBright != w.bright;
+  return m.shownPlay != toPlay(w.bright, w.motion, cfg);
 }
 
 // Connect, send power / picture / brightness, disconnect.
@@ -659,22 +795,26 @@ bool serveMember(uint8_t k, const Wanted& w, const Settings::Values& cfg, uint32
     }
   }
   if (ok && w.power && w.music) {
-    if (m.shownMusic != w.music || m.shownBright != w.bright) {
+    if (m.shownMusic != w.music || m.shownPlay.bright != w.bright) {
       setState(State::Sending);
       ok = sendMusic(w.music, w.bright);
-      if (ok) { m.shownMusic = w.music; m.shown = false; m.shownBright = w.bright; }
+      if (ok) { m.shownMusic = w.music; m.shown = false; m.shownPlay = Play(); m.shownPlay.bright = w.bright; }
     }
   } else if (ok && w.power) {
     if (m.shownMusic) { m.shownMusic = 0; m.shown = false; }       // back to the picture
+    const Play play = toPlay(w.bright, w.motion, cfg);
+    // A picture the curtain has been moving is always replaced as a whole
+    const bool wasMoving  = m.shown && m.shownPlay.move != FAIRY_MOVE_STILL;
     const bool refreshDue = cfg.fairyRefreshMin && millis() - m.lastUploadMs >= cfg.fairyRefreshMin * 60000UL;
-    if (!m.shown || m.shownVersion != w.version || m.shownMount != mount || refreshDue) {
+    if (!m.shown || m.shownVersion != w.version || m.shownMount != mount || refreshDue ||
+        (wasMoving && play.move == FAIRY_MOVE_STILL)) {
       setState(State::Sending);
-      ok = upload(w.frame, w.bright, cfg);
+      ok = upload(w.frame, play, cfg, true, w.motion.animated);     // new link: always whole
       m.shown = ok;
-      if (ok) { m.shownVersion = w.version; m.shownBright = w.bright; m.shownMount = mount; m.lastUploadMs = millis(); }
-    } else if (m.shownBright != w.bright) {
-      ok = sendDiy(DIY_SHOW, w.bright);
-      if (ok) m.shownBright = w.bright;
+      if (ok) { m.shownVersion = w.version; m.shownPlay = play; m.shownMount = mount; m.lastUploadMs = millis(); }
+    } else if (m.shownPlay != play) {
+      ok = sendDiy(DIY_SHOW, play);              // brightness / movement alone
+      if (ok) m.shownPlay = play;
     }
   }
   closeLink();
@@ -724,6 +864,9 @@ void groupStep(const Settings::Values& cfg, const Wanted& w) {
     return;
   }
   setState(State::Group);                        // every curtain up to date
+  lock();
+  s_info.shownVersion = w.version;               // delivered() – the next effect step
+  unlock();
   vTaskDelay(pdMS_TO_TICKS(100));
 }
 
@@ -738,13 +881,22 @@ void task(void*) {
   // What the curtain shows now (valid only while the link is up)
   bool     shown = false;
   uint32_t shownVersion = 0;
-  uint8_t  shownBright = 0;
+  Play     shownPlay;                     // brightness and movement
   uint32_t shownMount = 0;                // rotation / flips used for that picture
   int8_t   shownPower = -1;               // -1 unknown
   uint8_t  shownMusic = 0;                // music mode sent, 0 none (no picture then)
+  int8_t   shownMode  = -1;               // work mode the curtain reported after our picture
+  uint8_t  shownSpeed = 0xFF;             // fairySpeed used for it
+  bool     forceSafe  = false;            // fast upload broke the link
+  uint8_t  userSpeed  = 0xFF;             // fairySpeed in the settings
 
   auto dropLink = [&](const char* why) {
     DEBUG_LOG("BLE", "Link closed: %s (reason %d)", why, (int)s_discReason);
+    if (linkUp && !forceSafe && lastUpload && shownSpeed != FAIRY_SPEED_SAFE &&
+        millis() - lastUpload < FAIRY_FAST_FAIL_MS) {
+      forceSafe = true;
+      DEBUG_LOG("BLE", "Link lost right after a fast upload - using the slow one from now on");
+    }
     closeLink();
     linkUp = false;
     shown = false;
@@ -758,7 +910,8 @@ void task(void*) {
   Health::watchThisTask();
   for (;;) {
     Health::feed();
-    const Settings::Values cfg = Settings::get();
+    Settings::Values cfg = Settings::get();
+    if (cfg.fairySpeed != userSpeed) { userSpeed = cfg.fairySpeed; forceSafe = false; }
 
     if (s_forgetReq) {
       s_forgetReq = false;
@@ -769,6 +922,7 @@ void task(void*) {
       DEBUG_LOG("BLE", "Curtain address forgotten");
       continue;                              // re-read the settings
     }
+    if (forceSafe) cfg.fairySpeed = FAIRY_SPEED_SAFE;   // this copy only, never saved
     if (s_reconnectReq) {
       s_reconnectReq = false;
       if (linkUp) { closeLink(); linkUp = false; shown = false; shownPower = -1; shownMusic = 0; }
@@ -812,6 +966,8 @@ void task(void*) {
       if ((int32_t)(millis() - nextTryMs) < 0) { setState(State::Backoff); vTaskDelay(pdMS_TO_TICKS(200)); continue; }
       if (openLink(cfg)) {
         linkUp = true;
+        s_traceUploads = 3;
+        s_diyAnswers = true;
         backoff = 0;
         pingFails = 0;
         lastPing = millis();
@@ -843,34 +999,60 @@ void task(void*) {
       }
     }
     if (ok && w.power && w.music) {
-      if (shownMusic != w.music || shownBright != w.bright) {
+      if (shownMusic != w.music || shownPlay.bright != w.bright) {
         setState(State::Sending);
         ok = sendMusic(w.music, w.bright);
-        if (ok) { shownMusic = w.music; shown = false; shownBright = w.bright; }
+        if (ok) { shownMusic = w.music; shown = false; shownPlay = Play(); shownPlay.bright = w.bright; }
+        shownMode = -1;
       }
     } else if (ok && w.power) {
       if (shownMusic) { shownMusic = 0; shown = false; DEBUG_LOG("BLE", "Music mode OFF – picture again"); }
       const bool refreshDue = cfg.fairyRefreshMin &&
                               millis() - lastUpload >= cfg.fairyRefreshMin * 60000UL;
-      const uint32_t mount  = cfg.fairyRotation | (cfg.fairyFlipH ? 0x10000u : 0) | (cfg.fairyFlipV ? 0x20000u : 0);
-      const bool newFrame   = !shown || w.version != shownVersion || mount != shownMount || refreshDue;
-      if (newFrame && (!shown || millis() - lastUpload >= FAIRY_MIN_FRAME_GAP_MS)) {
-        setState(State::Sending);
-        ok = upload(w.frame, w.bright, cfg);
+      const uint32_t mount  = mountKey(cfg);
+      const Play play       = toPlay(w.bright, w.motion, cfg);
+      // A picture the curtain has been moving is always replaced as a whole
+      const bool wasMoving  = shown && shownPlay.move != FAIRY_MOVE_STILL;
+      const bool newFrame   = !shown || w.version != shownVersion || mount != shownMount || refreshDue ||
+                              (wasMoving && play.move == FAIRY_MOVE_STILL);
+      const uint32_t gap    = w.motion.animated ? FAIRY_ANIM_GAP_MS : FAIRY_MIN_FRAME_GAP_MS;
+      if (newFrame && (!shown || millis() - lastUpload >= gap)) {
+        if (!w.motion.animated) setState(State::Sending);
+        // Changes only when our picture is surely still there; the regular
+        // refresh repairs anything that got lost
+        const bool full = !shown || refreshDue || wasMoving || cfg.fairySpeed != shownSpeed;
+        ok = upload(w.frame, play, cfg, full, w.motion.animated);
+        shownSpeed = cfg.fairySpeed;
         lastUpload = millis();
-        if (ok) { shown = true; shownVersion = w.version; shownBright = w.bright; shownMount = mount; }
+        shownMode  = -1;
+        if (ok) { shown = true; shownVersion = w.version; shownPlay = play; shownMount = mount; }
         else    { shown = false; }
-      } else if (shown && w.bright != shownBright) {
-        ok = sendDiy(DIY_SHOW, w.bright);    // brightness alone: no new upload
-        if (ok) { shownBright = w.bright; DEBUG_LOG("BLE", "Brightness %u %%", w.bright); }
+      } else if (shown && !newFrame && play != shownPlay) {
+        ok = sendDiy(DIY_SHOW, play);        // brightness / movement alone: no new upload
+        shownMode = -1;
+        if (ok) {
+          shownPlay = play;
+          DEBUG_LOG("BLE", "Brightness %u %%, movement %u, speed %u", play.bright, play.move, play.speed);
+        }
       }
     }
+
+    lock();
+    s_info.shownVersion = ok && shown ? shownVersion : 0;
+    unlock();
 
     // --- Keep-alive ---
     if (ok && millis() - lastPing >= FAIRY_PING_MS) {
       lastPing = millis();
       if (requestStatus()) {
         pingFails = 0;
+        // Another mode than after our picture = switched with the IR remote:
+        // the next picture has to be sent whole
+        lock();
+        const int8_t mode = s_info.curtainMode;
+        unlock();
+        if (shownMode < 0) shownMode = mode;
+        else if (mode != shownMode) { s_onCurtainOk = false; shownMode = mode; }
       } else if (++pingFails >= FAIRY_PING_FAILS_MAX) {
         setError("ping");
         ok = false;
@@ -901,7 +1083,7 @@ void begin() {
   DEBUG_LOG("BLE", "Bluetooth started");
 }
 
-void show(const Frame& f, uint8_t brightPercent) {
+void show(const Frame& f, uint8_t brightPercent, const Motion& motion) {
   if (brightPercent < 1)   brightPercent = 1;
   if (brightPercent > 100) brightPercent = 100;
   lock();
@@ -911,7 +1093,17 @@ void show(const Frame& f, uint8_t brightPercent) {
     s_want.version++;
   }
   s_want.bright = brightPercent;
+  s_want.motion = motion;
   unlock();
+}
+
+bool delivered() {
+  lock();
+  const State st = s_info.state;
+  const bool ok = s_want.haveFrame && s_info.shownVersion == s_want.version &&
+                  (connectedState(st) || st == State::Group);
+  unlock();
+  return ok;
 }
 
 void power(bool on) {
@@ -1011,10 +1203,7 @@ State state() {
   return st;
 }
 
-bool connected() {
-  const State st = state();
-  return st == State::Ready || st == State::Sending;
-}
+bool connected() { return connectedState(state()); }
 
 const char* stateName(State s) {
   switch (s) {
@@ -1054,8 +1243,8 @@ void statusJson(JsonObject o) {
     d["found"] = g[k].addrType >= 0;
     if (g[k].addrType >= 0) d["rssi"] = g[k].rssi;
     d["upToDate"] = g[k].shownPower == (power ? 1 : 0) &&
-                    (!power || (musicOn ? g[k].shownMusic == musicOn && g[k].shownBright == bright
-                                        : g[k].shown && !g[k].shownMusic && g[k].shownVersion == version && g[k].shownBright == bright));
+                    (!power || (musicOn ? g[k].shownMusic == musicOn && g[k].shownPlay.bright == bright
+                                        : g[k].shown && !g[k].shownMusic && g[k].shownVersion == version && g[k].shownPlay.bright == bright));
     if (g[k].okAtMs) d["okAgo"] = (now - g[k].okAtMs) / 1000;
     if (g[k].error[0]) d["error"] = (const char*)g[k].error;
   }
@@ -1090,6 +1279,10 @@ void statusJson(JsonObject o) {
   if (i.lastUploadMs) {
     o["lastUploadAgo"] = (now - i.lastUploadMs) / 1000;
     o["lastUploadMs"]  = i.lastUploadDur;
+    o["lastKind"]      = (const char*)i.lastKind;
+    o["lastPackets"]   = i.lastPackets;
+    o["lastSteps"]     = i.lastSteps;
+    o["lastAcks"]      = i.lastAcks;
   }
   o["scanning"] = i.scanning;
   if (i.lastScanMs) o["scanAgo"] = (now - i.lastScanMs) / 1000;

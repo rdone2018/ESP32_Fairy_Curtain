@@ -25,6 +25,9 @@ This version ([rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32
 | **Curtain on / off** | *Status → On the curtain → Turn off curtain*: switches the curtain off in every mode; the same button switches it on again (*Turn on curtain*) and resends the picture. The test picture and the editor preview still show while it is off. Not saved: after a restart the curtain is on. API: `POST /api/power` `{"on": true\|false}`, state in `/api/status` as `off`. |
 | **Music mode** | *Status → On the curtain → Music 1 / 2 / 3 / 4* (beside *Turn off curtain*): the curtain switches to its own music mode 1–4 (the four microphone modes of the official app) and reacts to sound through its microphone; automatic colours, sensitivity 80 (`FAIRY_MUSIC_SENSITIVITY` in `config.h`), brightness as set. The chosen button is highlighted; another button switches the mode, clicking the chosen one again turns music mode off and sends the picture again. No pictures are sent meanwhile. Works with parallel control too. Not saved: off after a restart. Command `AA 03 09 03 …` after [hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble) (PROTOCOL_CURTAIN.md). API: `POST /api/music` `{"mode": 0..4}` (0 = off; `{"on": true}` = mode `FAIRY_MUSIC_MODE`), state in `/api/status` as `music` (mode number, 0 = off). |
 | **Parallel control of several curtains** | *Curtain → Curtains found → + Group* adds a curtain to the group (6 at most); *− Group*, or *Remove* in the **Parallel control** card, takes it out. While at least one curtain is in the group the ESP32 keeps no permanent link but goes round the curtains: it connects to the first one, sends power on/off, the picture or the brightness (only what changed), disconnects and goes on with the next one. So all of them show the same picture, about 5–8 s apart per curtain. Adding the first curtain to the group also puts the curtain controlled so far into it. Curtains not found are looked for again every 30 s; unreachable ones wait 2, 4 … 60 s. The card shows the state of each one (up to date / waiting / error). An empty group = the original behaviour with one curtain. API: `POST /api/curtain/group` `{"addr": "…", "add": true\|false}`, the list in the settings as `fairyGroup`, state in `/api/status` → `curtain.group`. |
+| **Motif movement** (from petus 0.1.5) | *Motifs*: under every motif (custom ones too) choose a movement – scrolling left / right / up / down, blinking, twinkle, snowfall, drawing line by line – and a speed. Scrolling and blinking are done by the curtain itself (one short command, no new upload), the rest is sent step by step by the ESP32. Works with parallel control too, but the drawn effects are slow there (every step = a connection to every curtain). |
+| **Motif selection** (from petus 0.1.5) | *Motifs → Playback*: a tick box for every Christmas and custom motif, whether it is shown. The Motif mode and the screen rotation go through the ticked ones only; *Select all* / *Select none*. Ticking switches the rotation on, *Show* switches it off and keeps one motif. A new custom motif is ticked at once. |
+| **Faster redrawing** (from petus 0.1.5) | *Curtain → Redrawing*: **fastest** sends only the points that changed (no clearing; a whole picture after connecting, power on, the regular refresh and use of the IR remote), **fast** clears and sends only the lit points, going on as soon as the curtain answers, **slow** is the original way of the official app (about 3.2 s). If wrong points appear, choose a slower mode. If the link is lost right after a fast upload, the ESP32 switches to the slow one by itself. |
 
 The ready-made files in [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) are from the original and do not
 include these changes: build the firmware yourself (see [Building it yourself](#building-it-yourself-arduino-ide)).
@@ -39,7 +42,7 @@ include these changes: build the firmware yourself (see [Building it yourself](#
 | Aircraft | plane icon rotated to its heading (north up), colour by altitude: red < 1 km, orange, yellow, green, cyan > 9 km |
 | Weather | icon (sun, moon, clouds, rain, snow, thunderstorm, fog) and temperature coloured by value |
 | Radar | 20 × 20 crop around your location (about 120 × 120 km) in ČHMÚ colours, white dot = you, pink = Czech border. ČHMÚ for the Czech Republic, RainViewer for the rest of the world. **Boards with PSRAM only.** |
-| Motif | Christmas motif from the library (tree, star, comet, snowflake, snowman, bell, advent wreath, gift, candy cane, bauble, gingerbread man, holly, Santa hat, carp, PF with year) or your own from the editor; one fixed, or all in turn |
+| Motif | Christmas motif from the library (tree, star, comet, snowflake, snowman, bell, advent wreath, gift, candy cane, bauble, gingerbread man, holly, Santa hat, carp, PF with year) or your own from the editor; one fixed, or the ticked ones in turn, with or without movement |
 | Setup | blue WiFi + "AP" (setup network), yellow (connecting), green + "OK" (connected) |
 
 ![Christmas library](docs/motifs.png)
@@ -56,7 +59,7 @@ Screen modes (automatic / rotation / fixed screen), night mode, viewing directio
 and the remaining settings work the same as in LED_Matrix_Panel.
 
 **Curtain limitations:** each point can only show a colour (hue), white or off; brightness applies to the whole picture.
-Uploading one picture over Bluetooth takes about 3 s. That's why there are no seconds, animations or scrolling text,
+Pictures are uploaded over Bluetooth, that's why there are no seconds or smooth custom animations,
 and the radar shows only the latest frame.
 
 ## Board and firmware upload
@@ -171,13 +174,15 @@ Web API (picture = 800 hex characters, 400 colour bytes row by row):
 
 | Method | Path | What it does |
 |--------|------|--------------|
-| GET  | `/api/motifs` | list: `builtin` (without deleted ones), `user`, `userMax`, `hidden`, `chosen`, `cycle` |
+| GET  | `/api/motifs` | list: `builtin` (without deleted ones), `user` (`on` = selected for playback, `fx`, `speed` = movement), `userMax`, `hidden`, `chosen`, `cycle` |
 | GET  | `/api/motif?id=N` | one motif: `id`, `name`, `user`, `px` |
 | POST | `/api/motif/save` | `{id?, name, px}`; without `id` creates a new motif, with a Christmas motif's `id` edits it in place; returns `id` |
 | POST | `/api/motif/reset` | `{id}`, edited Christmas motif back to the original |
 | POST | `/api/motif/delete` | `{id}`; a custom motif is erased, a Christmas one hidden; not the last motif |
 | POST | `/api/motif/restore` | brings back all deleted Christmas motifs, returns `restored` |
 | POST | `/api/motif/show` | `{id}`, switches to the Motif screen |
+| POST | `/api/motif/select` | `{id, on}` or `{all}`, motifs selected for playback (switches the rotation on) |
+| POST | `/api/motif/fx` | `{id, fx, speed}`, movement of a motif: `fx` 0 none, 1 left, 2 right, 3 up, 4 down, 5 blinking, 6 twinkle, 7 snowfall, 8 line by line; `speed` 0 to 2 |
 | POST | `/api/motif/preview` | `{px}`, shows the picture for 60 s (editor preview) |
 
 Ids 0 to 14 are Christmas motifs (14 = PF with year), ids 100 to 115 are custom.
@@ -188,8 +193,14 @@ Deleted Christmas motifs are a bit mask under the key `hidden` in the same names
 Packet `AA cmd length data… checksum`. Picture = `D0(03) D0(00)`, 6× `DA` (79 points of
 `indexH indexL colour`, index = x · 20 + y), 1.2 s pause, `D0(04) D0(01)`. Colour 0–180 = hue / 2,
 254 off, 255 white. The protocol was reverse-engineered by
-[nzrutman/hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble) (PROTOCOL.md); the timing is taken
-from a capture of the official app and is not shortened.
+[nzrutman/hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble) (PROTOCOL_CURTAIN.md).
+
+Movement: the first byte of `D0(01)` is the direction: 0 still, 5 blinking, 7 to 10 looped scrolling up / down / left / right,
+the third byte is the speed 0 to 100. The picture is not uploaded again for that.
+
+Redrawing speed (Curtain tab): **fastest** only the changed points, no clearing; **fast** clear and send only the lit points;
+**slow** all 400 points with the pauses of the official app (about 3.2 s). The first two go on as soon as the curtain answers,
+the app's pause is only the time-out. A packet never has more than 79 points (242 B).
 
 ## Project structure
 
@@ -200,7 +211,8 @@ config.h            curtain size, colours, Bluetooth timing, defaults
 fairy_ble.h/.cpp    Bluetooth connection to the curtain (own task, reconnect, keep-alive)
 frame.h/.cpp        20×20 picture, colours, 3×5 and 3×7 fonts, rotation/mirroring
 screens.h/.cpp      clock, aircraft, weather, radar, setup and test pictures
-motifs.h/.cpp       Christmas library (pixel art) and custom motifs in NVS
+effects.h/.cpp      motif movement (twinkle, snowfall, line by line)
+motifs.h/.cpp       Christmas library (pixel art), custom motifs in NVS
 station.h/.cpp      which screen, night mode, brightness, curtain power
 settings, wifi_setup, web, web_page, fetcher, net, time_sync, sun, adsb,
 forecast, chmu, rainviewer, png_stream, radar_*  taken from LED_Matrix_Panel

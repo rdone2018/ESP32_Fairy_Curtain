@@ -8,6 +8,7 @@
 #include "debug.h"
 #include "fairy_ble.h"
 #include "motifs.h"
+#include "effects.h"
 #include "frame.h"
 #include "screens.h"
 #include "sky_data.h"
@@ -60,6 +61,8 @@ Frame         s_preview;                 // the editor picture
 uint32_t      s_previewVer  = 0;         // +1 with every new editor picture
 uint16_t      s_motif       = 0;         // motif on the motif screen
 uint32_t      s_motifSince  = 0;         // when it was switched (cycling)
+uint8_t       s_fx          = 0;         // its effect; 0 on every other screen
+uint32_t      s_fxStepMs    = 0;         // last step of a drawn effect
 Frame         s_frame;                   // picture the curtain should show
 bool          s_haveFrame   = false;
 SemaphoreHandle_t s_frameMx = nullptr;   // s_frame is read by the web server
@@ -252,7 +255,7 @@ void begin() {
 // Every screen is described by a small number ("key") made from what it shows.
 // Only when the key changes a new picture is drawn and handed to FairyBle,
 // which compares it again with the picture on the curtain – the curtain gets
-// a new upload (~3.5 s) only when at least one pixel really differs.
+// a new upload only when at least one pixel really differs.
 namespace {
 
 uint32_t mix(uint32_t h, uint32_t v) {          // FNV-1a style hash step
@@ -260,11 +263,35 @@ uint32_t mix(uint32_t h, uint32_t v) {          // FNV-1a style hash step
   return h;
 }
 
+void setFrame(const Frame& f) {
+  xSemaphoreTake(s_frameMx, portMAX_DELAY);
+  s_frame = f;
+  s_haveFrame = true;
+  xSemaphoreGive(s_frameMx);
+}
+
+FairyBle::Motion motionOf(uint8_t fx) {
+  static const uint8_t SPEED[Effects::SPEEDS] =
+    { FAIRY_MOVE_SPEED_SLOW, FAIRY_MOVE_SPEED_NORMAL, FAIRY_MOVE_SPEED_FAST };
+  FairyBle::Motion m;
+  m.animated = Effects::drawn(fx);
+  if (!Effects::native(fx)) return m;
+  m.speed = SPEED[Effects::speed(fx)];
+  switch (Effects::kind(fx)) {
+    case FX_LEFT:  m.dx = -1; break;
+    case FX_RIGHT: m.dx = 1;  break;
+    case FX_UP:    m.dy = -1; break;
+    case FX_DOWN:  m.dy = 1;  break;
+    default:       m.blink = true; break;
+  }
+  return m;
+}
+
 }  // namespace
 
 void update() {
   const uint32_t now = millis();
-  if (now - s_lastFrame < FRAME_INTERVAL_MS) return;
+  if (now - s_lastFrame < (Effects::drawn(s_fx) ? FRAME_INTERVAL_MS / 4 : FRAME_INTERVAL_MS)) return;
   s_lastFrame = now;
 
   const Settings::Values cfg = Settings::get();
@@ -282,6 +309,7 @@ void update() {
 
   SkyData::State& s = SkyData::lock();
   const Screen next = chooseScreen(s, cfg, timeOk, now);
+  const bool toMotif = next == Screen::Motif && s_screen != Screen::Motif;
   if (next != s_screen) {
     DEBUG_LOG("STAT", "Screen %s -> %s", screenName(s_screen), screenName(next));
     s_screen      = next;
@@ -296,18 +324,22 @@ void update() {
     s_havePlane = false;                         // gone – don't show an old one
   }
 
-  // Motif: the chosen one, or the next one every motifCycleS seconds
+  // Motif: the chosen one, or the selected ones in turn – the next one every
+  // motifCycleS seconds and whenever the motif screen comes back
   if (cfg.motifCycle) {
-    if (!Motifs::exists(s_motif)) s_motif = cfg.motifId;
-    if (now - s_motifSince >= cfg.motifCycleS * 1000UL) {
-      if (s_screen == Screen::Motif && s_motifSince) s_motif = Motifs::next(s_motif);
-      s_motifSince = now ? now : 1;
+    const Motifs::Selection sel = { cfg.motifSelBuiltin, cfg.motifSelUser };
+    const bool over = now - s_motifSince >= cfg.motifCycleS * 1000UL;
+    if (!Motifs::exists(s_motif) || !Motifs::selected(s_motif, sel) || toMotif ||
+        (s_screen == Screen::Motif && over)) {
+      s_motif = Motifs::next(s_motif, sel, cfg.motifId);
+      s_motifSince = now;
     }
   } else {
     s_motif = cfg.motifId;
-    s_motifSince = 0;
   }
   if (!Motifs::exists(s_motif)) s_motif = Motifs::next(s_motif);   // deleted -> the next one
+  s_fx = s_screen == Screen::Motif ? cfg.motifFx[Motifs::fxIndex(s_motif)] : 0;
+  const FairyBle::Motion motion = motionOf(s_fx);
 
   // What would this picture show? (settings are part of it: colours, mounting)
   uint32_t key = mix(2166136261u, (uint32_t)s_screen);
@@ -324,6 +356,7 @@ void update() {
       break;                                     // static pictures
     case Screen::Motif:
       key = mix(key, s_motif);
+      key = mix(key, Effects::drawn(s_fx) ? Effects::kind(s_fx) : 0);   // native: same picture
       key = mix(key, Motifs::version());
       key = mix(key, timeOk ? (uint32_t)(local.tm_year * 12 + local.tm_mon) : 0);   // "PF <year>"
       break;
@@ -355,7 +388,16 @@ void update() {
 
   if (s_haveKey && key == s_lastKey) {
     SkyData::unlock();
-    FairyBle::show(s_frame, bright);             // brightness may have changed
+    // Next step of a drawn effect – only when the curtain has the previous one
+    const uint32_t since = now - s_fxStepMs;
+    if (Effects::drawn(s_fx) && since >= Effects::stepMs(s_fx) &&
+        (FairyBle::delivered() || since >= FX_STEP_OFFLINE_MS)) {
+      Frame f;
+      Effects::step(f);
+      s_fxStepMs = now;
+      setFrame(f);
+    }
+    FairyBle::show(s_frame, bright, motion);     // brightness / movement may have changed
     return;
   }
   s_lastKey  = key;
@@ -371,6 +413,11 @@ void update() {
     case Screen::Preview:    f = s_preview;          break;
     case Screen::Motif:
       Motifs::render(s_motif, f, timeOk ? &local : nullptr);
+      if (Effects::drawn(s_fx)) {
+        Effects::start(f, s_fx, esp_random());
+        Effects::step(f);
+        s_fxStepMs = now;
+      }
       break;
     case Screen::Clock:
       Screens::clock(f, timeOk ? &local : nullptr, cfg);
@@ -389,11 +436,8 @@ void update() {
   }
   SkyData::unlock();
 
-  xSemaphoreTake(s_frameMx, portMAX_DELAY);
-  s_frame = f;
-  s_haveFrame = true;
-  xSemaphoreGive(s_frameMx);
-  FairyBle::show(f, bright);
+  setFrame(f);
+  FairyBle::show(f, bright, motion);
 }
 
 void showTest() {
@@ -410,6 +454,8 @@ void showPreview(const Frame& f) {
 }
 
 uint16_t currentMotif() { return s_motif; }
+
+uint8_t currentFx() { return s_fx; }
 
 bool currentFrame(Frame* out) {
   if (!s_frameMx) return false;

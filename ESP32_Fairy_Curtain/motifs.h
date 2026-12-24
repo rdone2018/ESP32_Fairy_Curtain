@@ -65,10 +65,25 @@ namespace Motifs {
   /// The next existing motif after id (built-in first, then user), wraps.
   uint16_t next(uint16_t id);
 
+  /// Which motifs the playback goes through: bit per built-in id / user slot.
+  struct Selection { uint32_t builtin; uint16_t user; };
+  bool selected(uint16_t id, const Selection& sel);
+  void select(uint16_t id, bool on, Selection& sel);
+
+  /// The next existing selected motif after id (built-in first, then user),
+  /// wraps. Returns fallback when nothing is selected.
+  uint16_t next(uint16_t id, const Selection& sel, uint16_t fallback);
+
+  /// Position of a motif in the table of effects (Settings motifFx):
+  /// built-in 0..31, own 32..47.
+  uint8_t fxIndex(uint16_t id);
+
   /// +1 after every save / delete – lets the station redraw an edited motif.
   uint32_t version();
 
-  /// {builtin:[{id,name,edited?,fixed?}] (not deleted), user:[{id,name}], userMax, hidden}
-  void listJson(JsonObject out, uint8_t lang);
+  /// {builtin:[{id,name,on,fx,speed,edited?,fixed?}] (not deleted),
+  /// user:[{id,name,on,fx,speed}], userMax, hidden}; on = selected for the
+  /// playback, fx = effect number (effects.h), speed 0..2
+  void listJson(JsonObject out, uint8_t lang, const Selection& sel, const uint8_t* fx);
 
 }  // namespace Motifs

@@ -11,7 +11,8 @@
  *   POST /api/wifi/forget  forget the home network -> access point
  *   POST /api/mode         {mode: AUTO|CLOCK|PLANE|RADAR|FORECAST|ROTATE|MOTIF}
  *   POST /api/curtain/test       colour test picture for 15 s
- *   GET  /api/motifs             motif list {builtin:[{id,name}], user:[…], active, chosen, cycle}
+ *   GET  /api/motifs             motif list {builtin:[{id,name,on,fx,speed}], user:[…], active, chosen, cycle}
+ *                                on = selected for the playback, fx / speed = movement (effects.h)
  *   GET  /api/motif?id=N         one motif {id, name, user, edited, editable, px: 800 hex chars}
  *   POST /api/motif/save         {id?, name, px} -> {id}; without id a new user motif,
  *                                with a Christmas motif's id that motif is edited in place
@@ -19,6 +20,9 @@
  *   POST /api/motif/delete       {id} – user motif erased, built-in one hidden (not the last motif)
  *   POST /api/motif/restore      bring back all deleted built-in motifs -> {restored}
  *   POST /api/motif/show         {id} -> motif screen with that motif
+ *   POST /api/motif/select       {id, on} or {all} – motifs selected for the playback (switches it on)
+ *   POST /api/motif/fx           {id, fx, speed} – movement: fx 0 none, 1 left, 2 right, 3 up,
+ *                                4 down, 5 blinking, 6 twinkle, 7 snowfall, 8 line by line; speed 0..2
  *   POST /api/motif/preview      {px} -> editor picture on the curtain for 60 s
  *   POST /api/curtain/reconnect  close the Bluetooth link and connect again
  *   POST /api/curtain/forget     forget the remembered curtain (take the first one found)

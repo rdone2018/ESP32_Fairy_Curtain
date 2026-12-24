@@ -15,6 +15,7 @@
  * "" = the original, translated name). Deleting the key = the original again.
  */
 #include "motifs.h"
+#include "effects.h"
 #include "config.h"
 #include "debug.h"
 
@@ -657,9 +658,42 @@ uint8_t restoreBuiltin() {
   return n;
 }
 
+bool selected(uint16_t id, const Selection& sel) {
+  const int slot = slotOf(id);
+  if (slot >= 0) return sel.user & (1u << slot);
+  return id < BUILTIN_ALL && (sel.builtin & (1u << id));
+}
+
+void select(uint16_t id, bool on, Selection& sel) {
+  const int slot = slotOf(id);
+  if (slot >= 0) {
+    if (on) sel.user |= (1u << slot); else sel.user &= ~(1u << slot);
+  } else if (id < BUILTIN_ALL) {
+    if (on) sel.builtin |= (1u << id); else sel.builtin &= ~(1u << id);
+  }
+}
+
+uint16_t next(uint16_t id, const Selection& sel, uint16_t fallback) {
+  for (int step = 0; step < BUILTIN_ALL + USER_MAX + 1; step++) {
+    id = next(id);
+    if (selected(id, sel)) return id;
+  }
+  return exists(fallback) ? fallback : next(fallback);
+}
+
+uint8_t fxIndex(uint16_t id) {
+  const int slot = slotOf(id);
+  return slot >= 0 ? 32 + slot : id & 31;
+}
+
 uint32_t version() { return s_version; }
 
-void listJson(JsonObject o, uint8_t lang) {
+void listJson(JsonObject o, uint8_t lang, const Selection& sel, const uint8_t* fx) {
+  auto effect = [&](JsonObject m, uint16_t id) {
+    m["on"]    = selected(id, sel);
+    m["fx"]    = Effects::kind(fx[fxIndex(id)]);
+    m["speed"] = Effects::speed(fx[fxIndex(id)]);
+  };
   char nm[MOTIF_NAME_LEN + 8];
   JsonArray b = o["builtin"].to<JsonArray>();
   for (uint8_t i = 0; i < BUILTIN_ALL; i++) {
@@ -670,6 +704,7 @@ void listJson(JsonObject o, uint8_t lang) {
     m["name"] = (const char*)nm;                    // copied (pointer to a local buffer)
     if (i == PF_ID)  m["fixed"]  = true;           // drawn in code, cannot be edited
     if (isEdited(i)) m["edited"] = true;
+    effect(m, i);
   }
   JsonArray u = o["user"].to<JsonArray>();
   for (uint8_t i = 0; i < USER_MAX; i++) {
@@ -677,6 +712,7 @@ void listJson(JsonObject o, uint8_t lang) {
     JsonObject m = u.add<JsonObject>();
     m["id"] = USER_BASE + i;
     m["name"] = (const char*)s_names[i];
+    effect(m, USER_BASE + i);
   }
   o["userMax"] = USER_MAX;
   o["hidden"]  = hiddenCount();

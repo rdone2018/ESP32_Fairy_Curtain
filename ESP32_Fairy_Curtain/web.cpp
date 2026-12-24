@@ -17,6 +17,7 @@
 #include "fairy_ble.h"
 #include "frame.h"
 #include "motifs.h"
+#include "effects.h"
 
 #include <Arduino.h>
 #include <WebServer.h>
@@ -195,6 +196,12 @@ void handleStatus() {
     }
     hex[CURTAIN_PIXELS * 2] = '\0';
     doc["frame"] = hex;
+    // Movement done by the curtain itself – the web page imitates it
+    const uint8_t fx = Station::currentFx();
+    if (Effects::native(fx)) {
+      doc["fx"]      = Effects::kind(fx);
+      doc["fxSpeed"] = Effects::speed(fx);
+    }
   }
 
   sendJson(doc);
@@ -310,7 +317,7 @@ void frameToHex(const Frame& f, char* hex) {
 void handleMotifs() {
   const Settings::Values cfg = Settings::get();
   JsonDocument doc;
-  Motifs::listJson(doc.to<JsonObject>(), cfg.language);
+  Motifs::listJson(doc.to<JsonObject>(), cfg.language, { cfg.motifSelBuiltin, cfg.motifSelUser }, cfg.motifFx);
   doc["active"] = Station::currentMotif();
   doc["chosen"] = cfg.motifId;
   doc["cycle"]  = cfg.motifCycle;
@@ -348,6 +355,15 @@ void handleMotifSave() {
   if (res == -1) { sendError("full"); return; }
   if (res == -3) { sendError("not editable"); return; }
   if (res < 0)   { sendError("flash"); return; }
+  if (id < 0) {                                  // a new motif takes part in the playback
+    Settings::Values v = Settings::get();
+    Motifs::Selection sel = { v.motifSelBuiltin, v.motifSelUser };
+    if (!Motifs::selected(res, sel)) {
+      Motifs::select(res, true, sel);
+      v.motifSelUser = sel.user;
+      Settings::set(v);
+    }
+  }
   JsonDocument out;
   out["ok"] = true;
   out["id"] = res;
@@ -360,9 +376,17 @@ void handleMotifDelete() {
   const int id = doc["id"] | -1;
   if (id < 0 || !Motifs::exists(id)) { sendError("unknown motif", 404); return; }
   if (!Motifs::remove(id)) { sendError("last motif"); return; }
-  // Deleted the chosen one -> the next motif that is left
+  // Deleted the chosen one -> the next motif that is left. An own motif's
+  // slot may get another motif later: no movement for it.
   Settings::Values v = Settings::get();
-  if (v.motifId == id) { v.motifId = Motifs::next(id); Settings::set(v); }
+  const uint8_t none = Effects::pack(FX_NONE, 1);
+  uint8_t& fx = v.motifFx[Motifs::fxIndex(id)];
+  const bool user = Motifs::isUser(id);
+  if (v.motifId == id || (user && fx != none)) {
+    if (v.motifId == id) v.motifId = Motifs::next(id);
+    if (user) fx = none;
+    Settings::set(v);
+  }
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -391,6 +415,47 @@ void handleMotifShow() {
   v.motifCycle = false;
   Settings::set(v);
   Station::setMode(Station::Mode::Motif);
+  s_srv.send(200, "application/json", "{\"ok\":true}");
+}
+
+// {id, on} selects one motif for the playback, {all: true/false} all of them.
+// Selecting switches the playback (motifCycle) on.
+void handleMotifSelect() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  Settings::Values v = Settings::get();
+  Motifs::Selection sel = { v.motifSelBuiltin, v.motifSelUser };
+  bool on;
+  if (doc["all"].is<bool>()) {
+    on = doc["all"];
+    sel.builtin = on ? 0xFFFFFFFFu : 0;
+    sel.user    = on ? 0xFFFF : 0;
+  } else {
+    const int id = doc["id"] | -1;
+    if (id < 0 || !Motifs::exists(id) || !doc["on"].is<bool>()) { sendError("unknown motif", 404); return; }
+    on = doc["on"];
+    Motifs::select(id, on, sel);
+  }
+  v.motifSelBuiltin = sel.builtin;
+  v.motifSelUser    = sel.user;
+  if (on) v.motifCycle = true;
+  Settings::set(v);
+  JsonDocument out;
+  out["ok"]    = true;
+  out["cycle"] = v.motifCycle;
+  sendJson(out);
+}
+
+// {id, fx, speed}: movement of one motif (numbers in effects.h)
+void handleMotifFx() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  const int id = doc["id"] | -1, fx = doc["fx"] | -1, speed = doc["speed"] | 1;
+  if (id < 0 || !Motifs::exists(id)) { sendError("unknown motif", 404); return; }
+  if (fx < 0 || fx >= FX_COUNT || speed < 0 || speed >= Effects::SPEEDS) { sendError("unknown effect"); return; }
+  Settings::Values v = Settings::get();
+  v.motifFx[Motifs::fxIndex(id)] = Effects::pack(fx, speed);
+  Settings::set(v);
   s_srv.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -535,6 +600,8 @@ void begin() {
   s_srv.on("/api/motif/restore",     HTTP_POST, handleMotifRestore);
   s_srv.on("/api/motif/reset",       HTTP_POST, handleMotifReset);
   s_srv.on("/api/motif/show",        HTTP_POST, handleMotifShow);
+  s_srv.on("/api/motif/select",      HTTP_POST, handleMotifSelect);
+  s_srv.on("/api/motif/fx",          HTTP_POST, handleMotifFx);
   s_srv.on("/api/motif/preview",     HTTP_POST, handleMotifPreview);
   s_srv.on("/api/curtain/reconnect", HTTP_POST, handleCurtainReconnect);
   s_srv.on("/api/curtain/forget",    HTTP_POST, handleCurtainForget);

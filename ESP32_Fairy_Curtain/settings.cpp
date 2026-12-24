@@ -6,6 +6,7 @@
 #include "config.h"
 #include "debug.h"
 #include "frame.h"
+#include "effects.h"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -25,6 +26,8 @@ constexpr const char* KEY_PASS      = "pass";
 
 // Bump when Values changes so old blobs are not misread.
 constexpr uint16_t LAYOUT_VERSION = 1;
+constexpr uint16_t SETTINGS_EXT_MARK = 0xE713;
+constexpr uint8_t  FX_DEFAULT = Effects::pack(FX_NONE, 1);
 
 Settings::Values  s_values;
 SemaphoreHandle_t s_mutex = nullptr;
@@ -130,6 +133,11 @@ Values defaults() {
   v.ntpServer[0] = '\0';                       // default servers
   v.dateFormat   = DEFAULT_DATE_FORMAT;
   for (auto& g : v.fairyGroup) g[0] = '\0';   // no parallel control
+  v.extMark         = SETTINGS_EXT_MARK;
+  v.fairySpeed      = DEFAULT_FAIRY_SPEED;
+  v.motifSelUser    = 0xFFFF;                  // everything selected
+  v.motifSelBuiltin = 0xFFFFFFFFu;
+  memset(v.motifFx, FX_DEFAULT, sizeof(v.motifFx));
   return v;
 }
 
@@ -199,6 +207,15 @@ void sanitize(Values& v) {
   }
   if (v.dateFormat >= DATE_FMT_COUNT) v.dateFormat = d.dateFormat;
   packGroup(v);                                // older layouts: padding bytes -> empty
+  if (v.extMark != SETTINGS_EXT_MARK) {          // settings of an older firmware
+    v.extMark         = d.extMark;
+    v.fairySpeed      = d.fairySpeed;
+    v.motifSelUser    = d.motifSelUser;
+    v.motifSelBuiltin = d.motifSelBuiltin;
+    memcpy(v.motifFx, d.motifFx, sizeof(v.motifFx));
+  }
+  for (uint8_t& fx : v.motifFx) if (!Effects::valid(fx)) fx = FX_DEFAULT;
+  if (v.fairySpeed > FAIRY_SPEED_DELTA) v.fairySpeed = d.fairySpeed;
 #if FAIRY_LITE
   // Lite build: nothing downloads over HTTPS, so these stay off.
   v.planeEnabled    = false;
@@ -400,6 +417,12 @@ void toJson(const Values& v, JsonObject o) {
   o["dateFmt"] = v.dateFormat;
   JsonArray g = o["fairyGroup"].to<JsonArray>();
   for (uint8_t k = 0; k < groupCount(v); k++) g.add(String(v.fairyGroup[k]));
+  o["fairySpeed"]   = v.fairySpeed;
+  o["motifSel"]     = v.motifSelBuiltin;        // bit masks
+  o["motifSelUser"] = v.motifSelUser;
+  char fx[sizeof(v.motifFx) * 2 + 1];           // two hex digits per motif: speed, effect
+  for (size_t i = 0; i < sizeof(v.motifFx); i++) snprintf(fx + i * 2, 3, "%02x", v.motifFx[i]);
+  o["motifFx"] = String(fx);
 }
 
 void fromJson(JsonObjectConst j, Values& v) {
@@ -496,6 +519,17 @@ void fromJson(JsonObjectConst j, Values& v) {
     if (ntpFromText(j["ntp"].as<const char*>(), n, sizeof(n))) copyStr(v.ntpServer, sizeof(v.ntpServer), n);
   }
   if (j["dateFmt"].is<int>()) v.dateFormat = clampT(j["dateFmt"].as<int>(), 0, DATE_FMT_COUNT - 1);
+  if (j["fairySpeed"].is<int>())        v.fairySpeed = clampT(j["fairySpeed"].as<int>(), 0, FAIRY_SPEED_DELTA);
+  if (j["motifSel"].is<uint32_t>())     v.motifSelBuiltin = j["motifSel"];
+  if (j["motifSelUser"].is<uint16_t>()) v.motifSelUser    = j["motifSelUser"];
+  if (j["motifFx"].is<const char*>()) {
+    const char* t = j["motifFx"];
+    for (size_t i = 0; i < sizeof(v.motifFx) && t[0] && t[1]; i++, t += 2) {
+      const char hex[3] = { t[0], t[1], '\0' };
+      const uint8_t fx = strtoul(hex, nullptr, 16);
+      if (Effects::valid(fx)) v.motifFx[i] = fx;
+    }
+  }
 }
 
 }  // namespace Settings

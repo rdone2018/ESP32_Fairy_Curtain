@@ -100,17 +100,33 @@
 // Advertised name starts with this (e.g. "Hello Fairy-124DPPPP")
 #define FAIRY_NAME_PREFIX    "Hello Fairy"
 
-// One full picture = 6 packets, the largest one 242 bytes -> ATT MTU >= 245.
+// Safe upload: 6 packets of up to 79 points, 242 bytes -> ATT MTU >= 245.
+// Never longer: after a 257-byte packet the curtain (fw 4.7.2) went silent and
+// had to be unplugged, although the link allows 512.
 #define FAIRY_MTU_WANTED     517
 #define FAIRY_MTU_MIN        245
 
-// Timing (taken from a capture of the official Android app; do not shorten)
+// Timing. The three upload pauses come from a capture of the official Android
+// app. Safe upload always waits that long; fast upload goes on as soon as the
+// curtain answers and uses them only as the time-out of a missing answer.
 #define FAIRY_SCAN_MS            5000    // one scan for the curtain
 #define FAIRY_CONNECT_TIMEOUT_MS 10000
 #define FAIRY_ACK_TIMEOUT_MS     3000    // answer to power / info / status
 #define FAIRY_PIXEL_GAP_MS       300     // between two DA (pixel) packets
 #define FAIRY_DRAW_SETTLE_MS     250     // D0(00) -> first DA
 #define FAIRY_PROCESS_MS         1200    // last DA -> D0(04)
+#define FAIRY_CMD_GAP_MS         20      // after the short D0 commands
+#define FAIRY_SHOW_MS            200     // after D0(01), safe upload only
+#define FAIRY_ACK_GAP_MS         10      // fast: answer received -> next packet
+#define FAIRY_ACK_WAIT_MS        150     // fast: shortest wait for the answer to a D0 command
+// How the picture is sent (setting "fairySpeed", Curtain tab)
+#define FAIRY_SPEED_SAFE         0       // like the official app, ~3.2 s
+#define FAIRY_SPEED_FAST         1       // wait for answers, lit points only
+#define FAIRY_SPEED_DELTA        2       // + only the points that changed, no clearing
+#define DEFAULT_FAIRY_SPEED      FAIRY_SPEED_DELTA
+// Link lost this soon after a fast upload -> safe uploads until the restart or
+// until the speed is changed in the settings
+#define FAIRY_FAST_FAIL_MS       10000
 // Reconnect back-off after an error: 2, 4, 8 ... up to this
 #define FAIRY_BACKOFF_MAX_MS     60000
 // While connected, ask for the status this often – a dead link is found even
@@ -118,8 +134,20 @@
 #define FAIRY_PING_MS            20000
 // Pings without an answer in a row before the link is dropped and rebuilt
 #define FAIRY_PING_FAILS_MAX     3
-// Smallest pause between two pictures (one upload takes ~3.5 s anyway)
-#define FAIRY_MIN_FRAME_GAP_MS   1000
+// Smallest pause between two pictures
+#define FAIRY_MIN_FRAME_GAP_MS   300
+#define FAIRY_ANIM_GAP_MS        60      // the same between two steps of an effect
+#define FAIRY_ANIM_LOG_MS        15000   // steps of an effect: one log line per this time
+// Movement the curtain does itself: direction byte of D0(01) "show"
+#define FAIRY_MOVE_STILL         0
+#define FAIRY_MOVE_BLINK         5
+#define FAIRY_MOVE_UP            7       // 7-10: the picture comes back on the other side
+#define FAIRY_MOVE_DOWN          8
+#define FAIRY_MOVE_LEFT          9
+#define FAIRY_MOVE_RIGHT         10
+#define FAIRY_MOVE_SPEED_SLOW    20      // 0-100
+#define FAIRY_MOVE_SPEED_NORMAL  50
+#define FAIRY_MOVE_SPEED_FAST    85
 // Parallel control (several curtains, one link at a time): curtains not seen
 // yet are looked for again this often; failed curtains wait 2, 4 … 60 s.
 #define FAIRY_GROUP_RESCAN_MS    30000
@@ -191,7 +219,7 @@
 #define DEFAULT_VIEW_RANGE_KM   5
 #define DEFAULT_SCREEN_MODE     0                // 0 auto, see Station::Mode
 #define DEFAULT_ROTATE_MASK     0x0F             // bit 0 clock, 1 forecast, 2 radar, 3 aircraft, 4 motif
-#define DEFAULT_ROTATE_S        30               // rotation: seconds per screen (an upload takes ~3.5 s)
+#define DEFAULT_ROTATE_S        30               // rotation: seconds per screen
 #define DEFAULT_ROTATE_RADAR_DRY false
 #define DEFAULT_AUTO_PLANE      0                // auto: 0 at once, 1 now and then, 2 never
 #define DEFAULT_AUTO_PLANE_EVERY_S 60
@@ -211,6 +239,13 @@
 // Motifs
 #define DEFAULT_MOTIF_CYCLE_S   30               // seconds per motif when cycling
 #define MOTIF_PREVIEW_MS        60000            // editor "show on curtain" lasts this long
+
+// Effects drawn by the ESP32: shortest pause between two steps (the curtain
+// may need longer to take the picture)
+#define FX_STEP_SLOW_MS         1500
+#define FX_STEP_NORMAL_MS       800
+#define FX_STEP_FAST_MS         300
+#define FX_STEP_OFFLINE_MS      3000             // no curtain answers: next step anyway (web preview)
 
 // Curtain
 #define DEFAULT_FAIRY_ENABLED   true
