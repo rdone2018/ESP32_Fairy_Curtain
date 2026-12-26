@@ -234,6 +234,9 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
   <div class="row"><label>Vlastní (POSIX TZ)</label><input type="text" data-k="tz"></div>
   <div class="row"><label>NTP server<small>název nebo IP adresa; prázdné = pool.ntp.org</small></label><input type="text" maxlength="63" data-k="ntp" placeholder="pool.ntp.org" autocapitalize="off" spellcheck="false"></div>
  </div>
+ <div class="card"><h2>Hudební režim</h2>
+  <div class="row"><label>Zesílení mikrofonu <small id="mgv"></small><small>1–100; víc = závěs reaguje i na tišší zvuk (Hudba 1–4 na záložce Stav)</small></label><input type="range" min="1" max="100" data-k="musicGain" oninput="mgv.textContent=this.value+' %'"></div>
+ </div>
  <div class="card"><h2>Záloha nastavení</h2>
   <div class="btns"><a class="btn sec" href="/api/export" download="esp32-fairy-curtain-nastaveni.json" style="text-decoration:none">Stáhnout zálohu</a>
   <label class="btn sec">Obnovit ze souboru<input type="file" accept=".json" hidden onchange="importCfg(this)"></label></div></div>
@@ -276,7 +279,7 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Střídání obrazovek':'Screen rotation','Radar i bez deště':'Radar also without rain','jinak se bez srážek v okruhu přeskočí':'otherwise skipped when it does not rain nearby','přeskočí se, když žádné neletí':'skipped when there is none',
 'sekundy na obrazovku':'seconds per screen','Jas':'Brightness','Ve dne':'Day','V noci':'At night','Noční režim':'Night mode','Kdy je noc':'When is night','podle času':'by time','od západu do východu slunce':'sunset to sunrise','Od':'From','Do':'To',
 'ztlumit':'dim','vypnout závěs':'curtain off','V noci jen hodiny':'Clock only at night','bez letadel a radaru':'no aircraft and radar',
-'Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)','Formát data':'Date format','den a měsíc, rok se na šířku 20 bodů nevejde':'day and month, a year does not fit into 20 points','název nebo IP adresa; prázdné = pool.ntp.org':'name or IP address; empty = pool.ntp.org',
+'Hudební režim':'Music mode','Zesílení mikrofonu':'Microphone gain','1–100; víc = závěs reaguje i na tišší zvuk (Hudba 1–4 na záložce Stav)':'1–100; higher = the curtain reacts to quieter sound too (Music 1–4 on the Status tab)','Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)','Formát data':'Date format','den a měsíc, rok se na šířku 20 bodů nevejde':'day and month, a year does not fit into 20 points','název nebo IP adresa; prázdné = pool.ntp.org':'name or IP address; empty = pool.ntp.org',
 'Záloha nastavení':'Settings backup','Stáhnout zálohu':'Download backup','Obnovit ze souboru':'Restore from file','Aktualizace firmwaru':'Firmware update','Soubor .bin z Arduino IDE (Sketch → Export Compiled Binary).':'A .bin file from Arduino IDE (Sketch → Export Compiled Binary).',
 'Nahrát':'Upload','Restart a obnovení':'Restart and reset','Restartovat':'Restart','Tovární nastavení':'Factory reset','Uložit nastavení':'Save settings','Vymyslel a vytvořil':'Designed and made by',
 'Paralelní ovládání':'Parallel control','Závěsy ve skupině ukazují stejný obrázek. ESP32 se připojí k prvnímu, pošle obrázek, odpojí se a pokračuje dalším, dokola. Přidejte je tlačítkem + Skupina v seznamu nalezených závěsů (nejvýš 6).':'The curtains in the group show the same picture. The ESP32 connects to the first one, sends the picture, disconnects and goes on with the next one, round and round. Add them with the + Group button in the list of found curtains (6 at most).','Vypnout závěs':'Turn off curtain','Hudba 1':'Music 1','Hudba 2':'Music 2','Hudba 3':'Music 3','Hudba 4':'Music 4','Zapnout závěs':'Turn on curtain','Stav':'Status','Poloha':'Location','Hodiny a počasí':'Clock & weather','Displej':'Display','Systém':'System',
@@ -357,7 +360,7 @@ $('#nav').innerHTML=TABS.map(([i,t])=>`<button data-t="${i}">${t}</button>`).joi
 $$('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 function fill(){$$('[data-k]').forEach(e=>{const v=cfg[e.dataset.k];if(v===undefined)return;
  if(e.type=='checkbox')e.checked=v;else e.value=String(v)});
- bdv.textContent=cfg.brightDay+' %';bnv.textContent=cfg.brightNight+' %';$('#hn').textContent=cfg.hostname;
+ bdv.textContent=cfg.brightDay+' %';bnv.textContent=cfg.brightNight+' %';mgv.textContent=cfg.musicGain+' %';$('#hn').textContent=cfg.hostname;
  const t=$('#tzsel');t.innerHTML=TZ.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
  t.value=TZ.some(z=>z[0]==cfg.tz)?cfg.tz:'';t.onchange=()=>{if(t.value)$('[data-k=tz]').value=t.value};
  lang=cfg.lang=='en'?'en':'cs';i18n()}

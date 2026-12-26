@@ -98,6 +98,8 @@ namespace Settings {
     uint16_t motifSelUser;        // own motifs selected for the playback, bit per slot
     uint32_t motifSelBuiltin;     // built-in motifs selected, bit per id
     uint8_t  motifFx[48];         // Effects::pack() per motif, index = Motifs::fxIndex()
+    uint16_t extMark2;            // same guard for the fields below
+    uint8_t  musicGain;           // music mode: curtain microphone gain 1..100
   };
 
   /// Number of curtains in the parallel control list (entries are packed).

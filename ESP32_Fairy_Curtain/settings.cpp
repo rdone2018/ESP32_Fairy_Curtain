@@ -27,6 +27,7 @@ constexpr const char* KEY_PASS      = "pass";
 // Bump when Values changes so old blobs are not misread.
 constexpr uint16_t LAYOUT_VERSION = 1;
 constexpr uint16_t SETTINGS_EXT_MARK = 0xE713;
+constexpr uint16_t SETTINGS_EXT_MARK2 = 0x6A1D;
 constexpr uint8_t  FX_DEFAULT = Effects::pack(FX_NONE, 1);
 
 Settings::Values  s_values;
@@ -138,6 +139,8 @@ Values defaults() {
   v.motifSelUser    = 0xFFFF;                  // everything selected
   v.motifSelBuiltin = 0xFFFFFFFFu;
   memset(v.motifFx, FX_DEFAULT, sizeof(v.motifFx));
+  v.extMark2        = SETTINGS_EXT_MARK2;
+  v.musicGain       = DEFAULT_MUSIC_GAIN;
   return v;
 }
 
@@ -214,6 +217,11 @@ void sanitize(Values& v) {
     v.motifSelBuiltin = d.motifSelBuiltin;
     memcpy(v.motifFx, d.motifFx, sizeof(v.motifFx));
   }
+  if (v.extMark2 != SETTINGS_EXT_MARK2) {
+    v.extMark2  = d.extMark2;
+    v.musicGain = d.musicGain;
+  }
+  if (v.musicGain < 1 || v.musicGain > 100) v.musicGain = d.musicGain;
   for (uint8_t& fx : v.motifFx) if (!Effects::valid(fx)) fx = FX_DEFAULT;
   if (v.fairySpeed > FAIRY_SPEED_DELTA) v.fairySpeed = d.fairySpeed;
 #if FAIRY_LITE
@@ -418,6 +426,7 @@ void toJson(const Values& v, JsonObject o) {
   JsonArray g = o["fairyGroup"].to<JsonArray>();
   for (uint8_t k = 0; k < groupCount(v); k++) g.add(String(v.fairyGroup[k]));
   o["fairySpeed"]   = v.fairySpeed;
+  o["musicGain"]    = v.musicGain;
   o["motifSel"]     = v.motifSelBuiltin;        // bit masks
   o["motifSelUser"] = v.motifSelUser;
   char fx[sizeof(v.motifFx) * 2 + 1];           // two hex digits per motif: speed, effect
@@ -520,6 +529,7 @@ void fromJson(JsonObjectConst j, Values& v) {
   }
   if (j["dateFmt"].is<int>()) v.dateFormat = clampT(j["dateFmt"].as<int>(), 0, DATE_FMT_COUNT - 1);
   if (j["fairySpeed"].is<int>())        v.fairySpeed = clampT(j["fairySpeed"].as<int>(), 0, FAIRY_SPEED_DELTA);
+  if (j["musicGain"].is<int>())         v.musicGain  = clampT(j["musicGain"].as<int>(), 1, 100);
   if (j["motifSel"].is<uint32_t>())     v.motifSelBuiltin = j["motifSel"];
   if (j["motifSelUser"].is<uint16_t>()) v.motifSelUser    = j["motifSelUser"];
   if (j["motifFx"].is<const char*>()) {

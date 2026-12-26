@@ -125,6 +125,7 @@ struct Member {
   Play     shownPlay;         // brightness and movement
   int8_t   shownPower;        // -1 unknown
   uint8_t  shownMusic;        // music mode sent, 0 none (no picture shown then)
+  uint8_t  shownGain;         // microphone gain sent with it
   char     error[24];
 };
 
@@ -536,12 +537,12 @@ bool sendPower(bool on) {
 }
 
 // The curtain's own music mode: it reacts to sound through its microphone.
-// AA 03 09  03, mode << 4 | auto colour, sensitivity, brightness x10 BE16,
+// AA 03 09  03, mode << 4 | auto colour, microphone gain, brightness x10 BE16,
 // hue BE16, saturation x10 BE16  (official app; modes 1..4 = curtain microphone,
 // mode 1 = automatic colours). A picture upload switches back to DIY.
-bool sendMusic(uint8_t mode, uint8_t bright) {
+bool sendMusic(uint8_t mode, uint8_t bright, uint8_t gain) {
   const uint16_t b = (uint16_t)bright * 10, hue = 0, sat = 1000;
-  const uint8_t p[9] = { 0x03, (uint8_t)(mode << 4 | 1), FAIRY_MUSIC_SENSITIVITY,
+  const uint8_t p[9] = { 0x03, (uint8_t)(mode << 4 | 1), gain,
                          (uint8_t)(b >> 8), (uint8_t)b, (uint8_t)(hue >> 8), (uint8_t)hue,
                          (uint8_t)(sat >> 8), (uint8_t)sat };
   xQueueReset(s_queue);
@@ -560,7 +561,7 @@ bool sendMusic(uint8_t mode, uint8_t bright) {
       return false;
     }
   }
-  DEBUG_LOG("BLE", "Music mode %u ON (brightness %u %%)", mode, bright);
+  DEBUG_LOG("BLE", "Music mode %u ON (brightness %u %%, microphone gain %u)", mode, bright, gain);
   return true;
 }
 
@@ -772,7 +773,7 @@ void syncGroup(const Settings::Values& cfg) {
 bool memberDue(const Member& m, const Wanted& w, uint32_t mount, const Settings::Values& cfg) {
   if (m.shownPower != (w.power ? 1 : 0)) return true;
   if (!w.power) return false;
-  if (w.music) return m.shownMusic != w.music || m.shownPlay.bright != w.bright;
+  if (w.music) return m.shownMusic != w.music || m.shownPlay.bright != w.bright || m.shownGain != cfg.musicGain;
   if (m.shownMusic) return true;                 // music off: picture again
   if (!m.shown || m.shownVersion != w.version || m.shownMount != mount) return true;
   if (cfg.fairyRefreshMin && millis() - m.lastUploadMs >= cfg.fairyRefreshMin * 60000UL) return true;
@@ -795,10 +796,10 @@ bool serveMember(uint8_t k, const Wanted& w, const Settings::Values& cfg, uint32
     }
   }
   if (ok && w.power && w.music) {
-    if (m.shownMusic != w.music || m.shownPlay.bright != w.bright) {
+    if (m.shownMusic != w.music || m.shownPlay.bright != w.bright || m.shownGain != cfg.musicGain) {
       setState(State::Sending);
-      ok = sendMusic(w.music, w.bright);
-      if (ok) { m.shownMusic = w.music; m.shown = false; m.shownPlay = Play(); m.shownPlay.bright = w.bright; }
+      ok = sendMusic(w.music, w.bright, cfg.musicGain);
+      if (ok) { m.shownMusic = w.music; m.shownGain = cfg.musicGain; m.shown = false; m.shownPlay = Play(); m.shownPlay.bright = w.bright; }
     }
   } else if (ok && w.power) {
     if (m.shownMusic) { m.shownMusic = 0; m.shown = false; }       // back to the picture
@@ -885,6 +886,7 @@ void task(void*) {
   uint32_t shownMount = 0;                // rotation / flips used for that picture
   int8_t   shownPower = -1;               // -1 unknown
   uint8_t  shownMusic = 0;                // music mode sent, 0 none (no picture then)
+  uint8_t  shownGain  = 0;                // microphone gain sent with it
   int8_t   shownMode  = -1;               // work mode the curtain reported after our picture
   uint8_t  shownSpeed = 0xFF;             // fairySpeed used for it
   bool     forceSafe  = false;            // fast upload broke the link
@@ -999,10 +1001,10 @@ void task(void*) {
       }
     }
     if (ok && w.power && w.music) {
-      if (shownMusic != w.music || shownPlay.bright != w.bright) {
+      if (shownMusic != w.music || shownPlay.bright != w.bright || shownGain != cfg.musicGain) {
         setState(State::Sending);
-        ok = sendMusic(w.music, w.bright);
-        if (ok) { shownMusic = w.music; shown = false; shownPlay = Play(); shownPlay.bright = w.bright; }
+        ok = sendMusic(w.music, w.bright, cfg.musicGain);
+        if (ok) { shownMusic = w.music; shownGain = cfg.musicGain; shown = false; shownPlay = Play(); shownPlay.bright = w.bright; }
         shownMode = -1;
       }
     } else if (ok && w.power) {
@@ -1223,6 +1225,7 @@ void statusJson(JsonObject o) {
   // Text fields are passed as (const char*): ArduinoJson may keep a char
   // ARRAY only as a pointer (like a string literal) – and `i` is a local copy
   // that is gone before the JSON is sent (garbage in the web page).
+  const uint8_t gain = Settings::get().musicGain;
   lock();
   const Info i = s_info;
   const bool power = s_want.power;
@@ -1243,7 +1246,7 @@ void statusJson(JsonObject o) {
     d["found"] = g[k].addrType >= 0;
     if (g[k].addrType >= 0) d["rssi"] = g[k].rssi;
     d["upToDate"] = g[k].shownPower == (power ? 1 : 0) &&
-                    (!power || (musicOn ? g[k].shownMusic == musicOn && g[k].shownPlay.bright == bright
+                    (!power || (musicOn ? g[k].shownMusic == musicOn && g[k].shownPlay.bright == bright && g[k].shownGain == gain
                                         : g[k].shown && !g[k].shownMusic && g[k].shownVersion == version && g[k].shownPlay.bright == bright));
     if (g[k].okAtMs) d["okAgo"] = (now - g[k].okAtMs) / 1000;
     if (g[k].error[0]) d["error"] = (const char*)g[k].error;
