@@ -36,7 +36,7 @@ section{display:none}section.on{display:block}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--ln)}
 .row:first-of-type{border-top:0}.row label{flex:1}.row small{display:block;color:var(--mut);font-size:12px}
 input[type=number],input[type=text],input[type=password],input[type=time],select{width:150px;padding:6px 8px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
-input[type=range]{width:150px}input[type=color]{width:56px;height:32px;border:1px solid var(--ln);border-radius:8px;background:none;padding:2px}
+#mq input[type=text],#mq input[type=password]{width:210px}input[type=range]{width:150px}input[type=color]{width:56px;height:32px;border:1px solid var(--ln);border-radius:8px;background:none;padding:2px}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
 .btn{border:0;background:var(--ac);color:#fff;padding:9px 16px;border-radius:9px;font:inherit;cursor:pointer}
 .btn.sec{background:var(--ln);color:var(--tx)}.btn.bad{background:var(--bad)}
@@ -237,6 +237,19 @@ footer{max-width:760px;margin:0 auto;padding:8px 16px 28px;text-align:center;col
  <div class="card"><h2>Hudební režim</h2>
   <div class="row"><label>Zesílení mikrofonu <small id="mgv"></small><small>1–100; víc = závěs reaguje i na tišší zvuk (Hudba 1–4 na záložce Stav)</small></label><input type="range" min="1" max="100" data-k="musicGain" oninput="mgv.textContent=this.value+' %'"></div>
  </div>
+ <div class="card" id="mq"><h2>MQTT server</h2>
+  <p class="mut">Ovládání a stav závěsu pro domácí automatizaci (Home Assistant, Node-RED…). Bez adresy serveru je MQTT vypnuté.</p>
+  <div class="kv" id="mqst"></div>
+  <div class="row"><label>Adresa serveru<small>název nebo IP adresa; prázdné = vypnuto</small></label><input type="text" maxlength="63" data-k="mqttHost" placeholder="192.168.1.10" autocapitalize="off" spellcheck="false"></div>
+  <div class="row"><label>Port<small>obvykle 1883, bez šifrování (TLS)</small></label><input type="number" min="1" max="65535" data-k="mqttPort"></div>
+  <div class="row"><label>Jméno klienta<small>každé zařízení musí mít jiné</small></label><input type="text" maxlength="32" data-k="mqttClient" autocapitalize="off" spellcheck="false"></div>
+  <div class="row"><label>Uživatel MQTT<small>prázdné = bez přihlášení</small></label><input type="text" maxlength="48" data-k="mqttUser" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div class="row"><label>Heslo MQTT<small id="mqpw"></small></label><input type="password" maxlength="64" data-k="mqttPass" autocomplete="new-password"></div>
+  <div class="row"><label>Topic<small>%topic% v úplném topicu</small></label><input type="text" maxlength="40" data-k="mqttTopic" oninput="mqttDraw()" autocapitalize="off" spellcheck="false"></div>
+  <div class="row"><label>Úplný topic (Full topic)<small>%prefix% = cmnd (příkazy), stat a tele (stavy)</small></label><input type="text" maxlength="64" data-k="mqttFull" oninput="mqttDraw()" placeholder="%prefix%/%topic%/" autocapitalize="off" spellcheck="false"></div>
+  <div class="row"><label>Home Assistant<small>přidat závěs do Home Assistantu automaticky (MQTT discovery)</small></label><input type="checkbox" data-k="mqttHa"></div>
+  <p class="mut" id="mqex"></p>
+ </div>
  <div class="card"><h2>Záloha nastavení</h2>
   <div class="btns"><a class="btn sec" href="/api/export" download="esp32-fairy-curtain-nastaveni.json" style="text-decoration:none">Stáhnout zálohu</a>
   <label class="btn sec">Obnovit ze souboru<input type="file" accept=".json" hidden onchange="importCfg(this)"></label></div></div>
@@ -279,6 +292,7 @@ const EN={'Tato deska nemá přídavnou paměť (PSRAM), na radar jí nestačí 
 'Střídání obrazovek':'Screen rotation','Radar i bez deště':'Radar also without rain','jinak se bez srážek v okruhu přeskočí':'otherwise skipped when it does not rain nearby','přeskočí se, když žádné neletí':'skipped when there is none',
 'sekundy na obrazovku':'seconds per screen','Jas':'Brightness','Ve dne':'Day','V noci':'At night','Noční režim':'Night mode','Kdy je noc':'When is night','podle času':'by time','od západu do východu slunce':'sunset to sunrise','Od':'From','Do':'To',
 'ztlumit':'dim','vypnout závěs':'curtain off','V noci jen hodiny':'Clock only at night','bez letadel a radaru':'no aircraft and radar',
+'Ovládání a stav závěsu pro domácí automatizaci (Home Assistant, Node-RED…). Bez adresy serveru je MQTT vypnuté.':'Control and state of the curtain for home automation (Home Assistant, Node-RED…). MQTT is off without a server address.','Adresa serveru':'Server host','název nebo IP adresa; prázdné = vypnuto':'name or IP address; empty = off','obvykle 1883, bez šifrování (TLS)':'usually 1883, no encryption (TLS)','Jméno klienta':'Client name','každé zařízení musí mít jiné':'must differ on every device','Uživatel MQTT':'MQTT user','prázdné = bez přihlášení':'empty = no login','Heslo MQTT':'MQTT password','%topic% v úplném topicu':'%topic% in the full topic','Úplný topic (Full topic)':'Full topic','%prefix% = cmnd (příkazy), stat a tele (stavy)':'%prefix% = cmnd (commands), stat and tele (states)','přidat závěs do Home Assistantu automaticky (MQTT discovery)':'add the curtain to Home Assistant automatically (MQTT discovery)',
 'Hudební režim':'Music mode','Zesílení mikrofonu':'Microphone gain','1–100; víc = závěs reaguje i na tišší zvuk (Hudba 1–4 na záložce Stav)':'1–100; higher = the curtain reacts to quieter sound too (Music 1–4 on the Status tab)','Zařízení':'Device','tato stránka':'this page','Název v síti':'Host name','adresa':'address','.local, po restartu':'.local, after a restart','Časové pásmo':'Time zone','Vlastní (POSIX TZ)':'Custom (POSIX TZ)','Formát data':'Date format','den a měsíc, rok se na šířku 20 bodů nevejde':'day and month, a year does not fit into 20 points','název nebo IP adresa; prázdné = pool.ntp.org':'name or IP address; empty = pool.ntp.org',
 'Záloha nastavení':'Settings backup','Stáhnout zálohu':'Download backup','Obnovit ze souboru':'Restore from file','Aktualizace firmwaru':'Firmware update','Soubor .bin z Arduino IDE (Sketch → Export Compiled Binary).':'A .bin file from Arduino IDE (Sketch → Export Compiled Binary).',
 'Nahrát':'Upload','Restart a obnovení':'Restart and reset','Restartovat':'Restart','Tovární nastavení':'Factory reset','Uložit nastavení':'Save settings','Vymyslel a vytvořil':'Designed and made by',
@@ -315,7 +329,7 @@ function i18n(){document.documentElement.lang=lang;const w=document.createTreeWa
  while(n=w.nextNode()){if(n._cs===undefined){const k=n.nodeValue.trim();if(!k||!(k in EN))continue;n._cs=n.nodeValue}
   const k=n._cs.trim();n.nodeValue=lang=='en'?n._cs.replace(k,EN[k]):n._cs}
  $$('[placeholder]').forEach(e=>{if(e._cs===undefined)e._cs=e.placeholder;e.placeholder=lang=='en'&&EN[e._cs]?EN[e._cs]:e._cs})}
-async function setLang(v){lang=v;cfg.lang=v;i18n();viewDraw();status();
+async function setLang(v){lang=v;cfg.lang=v;i18n();viewDraw();mqttDraw();status();
  try{await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lang:v})})}catch(e){}}
 const TABS=[['stav','Stav'],['zaves','Závěs'],['motivy','Motivy'],['wifi','WiFi'],['poloha','Poloha'],['letadla','Letadla'],['radar','Radar'],['hodiny','Hodiny a počasí'],['displej','Displej'],['system','Systém']];
 const TZ=[['CET-1CEST,M3.5.0,M10.5.0/3','Střední Evropa (Praha)'],['GMT0BST,M3.5.0/1,M10.5.0','Londýn'],['EET-2EEST,M3.5.0/3,M10.5.0/4','Východní Evropa'],['UTC0','UTC'],['','vlastní…']];
@@ -381,8 +395,14 @@ function viewDraw(){const q=k=>$(`[data-k=${k}]`),R=90;
  s+=`<text x="${(rr*0.72).toFixed(0)}" y="${(rr*0.72+12).toFixed(0)}" font-size="11" fill="currentColor" fill-opacity=".6">${rad} km</text>`;
  if(on)s+=`<text x="${pt(dir,vr+12)[0]}" y="${+pt(dir,vr+12)[1]+4}" text-anchor="middle" font-size="11" fill="#3b82f6">${rng} km</text>`;
  $('#viewSvg').innerHTML=s}
-async function load(){cfg=await api('/api/config');fill();viewDraw()}
-async function save(){try{cfg=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});fill();viewDraw();toast(L('Uloženo','Saved'))}catch(e){toast(L('Chyba: ','Error: ')+e.message)}}
+// Example of a command with the topics typed in; the password is never sent back
+function mqttDraw(){const q=k=>$(`[data-k=${k}]`).value.trim(),t=(q('mqttFull')||'%prefix%/%topic%/').replace(/%prefix%/g,'cmnd').replace(/%topic%/g,q('mqttTopic')||'…').replace(/\/*$/,'/');
+ $('#mqex').textContent=L('Příklad: topic ','Example: topic ')+t+'power'+L(', zpráva ON nebo OFF',', message ON or OFF');
+ $('#mqpw').textContent=cfg.mqttPassSet?L('uloženo; prázdné = beze změny','saved; empty = unchanged'):L('nenastaveno','not set')}
+function mqttFill(){$('[data-k=mqttPass]').value='';mqttDraw()}
+const MQE={unreachable:['server neodpovídá','the server does not answer'],login:['špatný uživatel nebo heslo','wrong user or password'],client:['server odmítl jméno klienta','the server refused the client name'],refused:['server odmítl spojení','the server refused the connection'],memory:['málo paměti','not enough memory']};
+async function load(){cfg=await api('/api/config');fill();mqttFill();viewDraw()}
+async function save(){try{cfg=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});fill();mqttFill();viewDraw();toast(L('Uloženo','Saved'))}catch(e){toast(L('Chyba: ','Error: ')+e.message)}}
 const kv=(el,rows)=>el.innerHTML=rows.map(([k,v])=>`<b>${k}</b><span>${v}</span>`).join('');
 async function status(){try{const s=await api('/api/status');
  $('#sub').textContent=`${s.time||'--:--'} · ${s.wifi.connected?s.wifi.ip:L('bez WiFi','no WiFi')} · ${s.fw}`;
@@ -403,6 +423,7 @@ async function status(){try{const s=await api('/api/status');
   [L('Napájení','Power'),(c.power?L('zapnuto','on'):L('vypnuto','off'))+` · ${L('jas','brightness')} ${c.bright} %`],
   [L('Poslední chyba','Last error'),er?`${L(er[0],er[1])} (${L('před','')} ${c.errorAgo} s${lang=='en'?' ago':''})`:'–']]);
  seenDraw(c);groupDraw(c);
+ const q=s.mqtt||{},qe=MQE[q.error];kv($('#mqst'),[[L('Stav','State'),!q.on?L('vypnuto','off'):q.connected?L('připojeno','connected'):qe?L(qe[0],qe[1]):L('připojuji…','connecting…')]]);
  const w=s.wifi;kv($('#wst'),[[L('Stav','State'),w.connected?L('připojeno','connected'):(w.ap?L('vlastní síť ','own network ')+w.apSsid:L('připojuji…','connecting…'))],[L('Síť','Network'),w.ssid||'–'],[L('Adresa','Address'),w.connected?`${w.ip} (${cfg.hostname||''}.local)`:'–'],[L('Signál','Signal'),w.connected?w.rssi+' dBm':'–']]);
  pwrOff=!!s.off;const pb=$('#pwr');pb.textContent=pwrOff?L('Zapnout závěs','Turn on curtain'):L('Vypnout závěs','Turn off curtain');pb.className='btn'+(pwrOff?'':' bad');
  musOn=+s.music||0;$$('#mus button').forEach(b=>{const m=+b.dataset.mm,on=m==musOn;b.textContent=L('Hudba ','Music ')+m;b.className='btn'+(on?'':' sec');b.disabled=pwrOff;
@@ -436,7 +457,7 @@ async function geo(){const q=$('#q').value.trim();if(q.length<2){$('#geo').inner
   $('#geo').innerHTML=(r.results||[]).map(p=>`<div data-lat="${p.latitude}" data-lon="${p.longitude}" data-n="${p.name}">${p.name} <span class="mut">${[p.admin1,p.country].filter(Boolean).join(', ')}</span></div>`).join('')||`<div class="mut">${L('nic','nothing')}</div>`;
   $$('#geo div[data-lat]').forEach(d=>d.onclick=()=>{$('[data-k=lat]').value=(+d.dataset.lat).toFixed(4);$('[data-k=lon]').value=(+d.dataset.lon).toFixed(4);$('[data-k=place]').value=d.dataset.n;$('#geo').innerHTML='';toast(L('Vybráno – nezapomeň Uložit','Selected – do not forget to Save'))})}
  catch(e){$('#geo').innerHTML=`<div class="mut">${L('hledání potřebuje internet','the search needs internet')}</div>`}}
-async function importCfg(inp){const f=inp.files[0];if(!f)return;try{cfg=await api('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:await f.text()});fill();toast(L('Obnoveno','Restored'))}catch(e){toast(L('Chyba: ','Error: ')+e.message)}inp.value=''}
+async function importCfg(inp){const f=inp.files[0];if(!f)return;try{cfg=await api('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:await f.text()});fill();mqttFill();toast(L('Obnoveno','Restored'))}catch(e){toast(L('Chyba: ','Error: ')+e.message)}inp.value=''}
 function ota(){const f=$('#fw').files[0];if(!f){toast(L('Vyber soubor .bin','Choose a .bin file'));return}const x=new XMLHttpRequest(),p=$('#fwp');p.hidden=false;
  x.upload.onprogress=e=>p.value=e.loaded/e.total*100;x.onload=()=>toast(x.status==200?L('Nahráno, restartuji…','Uploaded, restarting…'):L('Chyba: ','Error: ')+x.responseText);
  const d=new FormData();d.append('firmware',f);x.open('POST','/update');x.send(d)}

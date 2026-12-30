@@ -18,6 +18,7 @@
 #include "frame.h"
 #include "motifs.h"
 #include "effects.h"
+#include "mqtt_bridge.h"
 
 #include <Arduino.h>
 #include <WebServer.h>
@@ -56,32 +57,17 @@ void sendConfig() {
   DEBUG_LOG("WEB", "Config requested");
   JsonDocument doc;
   Settings::toJson(Settings::get(), doc.to<JsonObject>());
+  Settings::mqttToJson(Settings::mqtt(), doc.as<JsonObject>());
   sendJson(doc);
 }
 
-// Apply settings from JSON and react to the ones that need more than a save.
-void applyConfig(JsonObjectConst json) {
-  const Settings::Values before = Settings::get();
-  Settings::Values v = before;
-  Settings::fromJson(json, v);
-  Settings::set(v);
-
-  if (strcmp(before.timeZone, v.timeZone) != 0) TimeSync::begin(v.timeZone);
-  if (strcmp(before.ntpServer, v.ntpServer) != 0) Fetcher::requestNtp();
-  // Anything that changes what the radar looks for -> download again
-  if (before.homeLat != v.homeLat || before.homeLon != v.homeLon ||
-      before.rainRadiusKm != v.rainRadiusKm || before.rainMinDbz != v.rainMinDbz ||
-      before.radarSource != v.radarSource ||
-      (!before.radarEnabled && v.radarEnabled)) {
-    Fetcher::requestRadar();
-  }
-  if (before.homeLat != v.homeLat || before.homeLon != v.homeLon ||
-      (!before.forecastEnabled && v.forecastEnabled)) {
-    Fetcher::requestForecast();
-  }
-  // Another curtain chosen -> close the link and look for it now
-  if (strcmp(before.fairyMac, v.fairyMac) != 0 || (!before.fairyEnabled && v.fairyEnabled)) {
-    FairyBle::reconnect();
+// Settings sent by the page or from a backup file: also the MQTT connection.
+void applyAll(JsonObjectConst json) {
+  Web::applyConfig(json);
+  Settings::Mqtt m = Settings::mqtt();
+  if (Settings::mqttFromJson(json, m)) {
+    Settings::setMqtt(m);
+    Mqtt::restart();
   }
 }
 
@@ -184,6 +170,7 @@ void handleStatus() {
   SkyData::unlock();
 
   FairyBle::statusJson(doc["curtain"].to<JsonObject>());
+  Mqtt::statusJson(doc["mqtt"].to<JsonObject>());
 
   // The picture the curtain should show: 400 colour bytes as hex, row by row
   Frame fr;
@@ -210,7 +197,7 @@ void handleStatus() {
 void handleConfigPost() {
   JsonDocument doc;
   if (!readBody(doc)) return;
-  applyConfig(doc.as<JsonObjectConst>());
+  applyAll(doc.as<JsonObjectConst>());
   sendConfig();
 }
 
@@ -508,6 +495,7 @@ void handleExport() {
   doc["device"]  = FW_NAME;
   doc["version"] = FW_VERSION;
   Settings::toJson(Settings::get(), doc["settings"].to<JsonObject>());
+  Settings::mqttToJson(Settings::mqtt(), doc["settings"].as<JsonObject>());
   String out;
   serializeJsonPretty(doc, out);
   s_srv.sendHeader("Content-Disposition", "attachment; filename=\"esp32-fairy-curtain-nastaveni.json\"");
@@ -520,7 +508,7 @@ void handleImport() {
   // Accept both the export format {settings:{...}} and a bare settings object
   JsonObjectConst src = doc["settings"].is<JsonObjectConst>() ? doc["settings"].as<JsonObjectConst>()
                                                                : doc.as<JsonObjectConst>();
-  applyConfig(src);
+  applyAll(src);
   sendConfig();
 }
 
@@ -580,6 +568,32 @@ void handleNotFound() {
 }  // namespace
 
 namespace Web {
+
+// Apply settings from JSON and react to the ones that need more than a save.
+void applyConfig(JsonObjectConst json) {
+  const Settings::Values before = Settings::get();
+  Settings::Values v = before;
+  Settings::fromJson(json, v);
+  Settings::set(v);
+
+  if (strcmp(before.timeZone, v.timeZone) != 0) TimeSync::begin(v.timeZone);
+  if (strcmp(before.ntpServer, v.ntpServer) != 0) Fetcher::requestNtp();
+  // Anything that changes what the radar looks for -> download again
+  if (before.homeLat != v.homeLat || before.homeLon != v.homeLon ||
+      before.rainRadiusKm != v.rainRadiusKm || before.rainMinDbz != v.rainMinDbz ||
+      before.radarSource != v.radarSource ||
+      (!before.radarEnabled && v.radarEnabled)) {
+    Fetcher::requestRadar();
+  }
+  if (before.homeLat != v.homeLat || before.homeLon != v.homeLon ||
+      (!before.forecastEnabled && v.forecastEnabled)) {
+    Fetcher::requestForecast();
+  }
+  // Another curtain chosen -> close the link and look for it now
+  if (strcmp(before.fairyMac, v.fairyMac) != 0 || (!before.fairyEnabled && v.fairyEnabled)) {
+    FairyBle::reconnect();
+  }
+}
 
 void begin() {
   s_srv.on("/",                HTTP_GET,  handlePage);

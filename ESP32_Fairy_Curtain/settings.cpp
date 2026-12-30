@@ -23,6 +23,7 @@ constexpr const char* KEY_VALUES    = "cfg";
 constexpr const char* KEY_LAYOUT    = "cfgver";
 constexpr const char* KEY_SSID      = "ssid";
 constexpr const char* KEY_PASS      = "pass";
+constexpr const char* KEY_MQTT      = "mqtt1";   // blob, new name when struct Mqtt changes
 
 // Bump when Values changes so old blobs are not misread.
 constexpr uint16_t LAYOUT_VERSION = 1;
@@ -31,6 +32,7 @@ constexpr uint16_t SETTINGS_EXT_MARK2 = 0x6A1D;
 constexpr uint8_t  FX_DEFAULT = Effects::pack(FX_NONE, 1);
 
 Settings::Values  s_values;
+Settings::Mqtt    s_mqtt;
 SemaphoreHandle_t s_mutex = nullptr;
 
 void copyStr(char* dst, size_t cap, const char* src) {
@@ -184,6 +186,21 @@ bool ntpFromText(const char* t, char* out, size_t cap) {
   return true;
 }
 
+// MQTT names differ per board (last 4 hex digits of the MAC, like the set-up
+// network): two devices with one client name would throw each other out.
+Mqtt mqttDefaults() {
+  Mqtt m;
+  memset(&m, 0, sizeof(m));
+  const uint64_t mac = ESP.getEfuseMac();
+  snprintf(m.client, sizeof(m.client), "%s_%02X%02X", DEFAULT_MQTT_NAME,
+           (unsigned)((mac >> 32) & 0xFF), (unsigned)((mac >> 40) & 0xFF));
+  copyStr(m.topic, sizeof(m.topic), m.client);
+  copyStr(m.fullTopic, sizeof(m.fullTopic), DEFAULT_MQTT_FULL_TOPIC);
+  m.port      = DEFAULT_MQTT_PORT;
+  m.discovery = DEFAULT_MQTT_DISCOVERY;
+  return m;
+}
+
 // Values that may be garbage after a layout change -> back to defaults.
 void sanitize(Values& v) {
   const Values d = defaults();
@@ -253,6 +270,8 @@ void begin() {
       if (len != sizeof(Values)) DEBUG_LOG("CFG", "Older settings layout (%u B), new fields set to defaults", (unsigned)len);
     }
   }
+  s_mqtt = mqttDefaults();
+  if (p.getBytesLength(KEY_MQTT) == sizeof(Mqtt)) p.getBytes(KEY_MQTT, &s_mqtt, sizeof(s_mqtt));
   p.end();
   sanitize(s_values);
 
@@ -286,6 +305,7 @@ void set(const Values& in) {
 
 void factoryReset() {
   set(defaults());
+  setMqtt(mqttDefaults());
   clearWifi();
   DEBUG_LOG("CFG", "Factory reset");
 }
@@ -540,6 +560,108 @@ void fromJson(JsonObjectConst j, Values& v) {
       if (Effects::valid(fx)) v.motifFx[i] = fx;
     }
   }
+}
+
+// -----------------------------------------------------------------------------
+//  MQTT connection
+// -----------------------------------------------------------------------------
+Mqtt mqtt() {
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  const Mqtt m = s_mqtt;
+  xSemaphoreGive(s_mutex);
+  return m;
+}
+
+void setMqtt(const Mqtt& m) {
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  s_mqtt = m;
+  xSemaphoreGive(s_mutex);
+  Preferences p;
+  p.begin(NVS_NAMESPACE, false);
+  p.putBytes(KEY_MQTT, &m, sizeof(m));
+  p.end();
+  DEBUG_LOG("CFG", "MQTT settings saved");
+}
+
+void mqttToJson(const Mqtt& m, JsonObject o) {
+  // String(): ArduinoJson copies it, m may be gone before the JSON is sent
+  o["mqttHost"]    = String(m.host);
+  o["mqttPort"]    = m.port;
+  o["mqttClient"]  = String(m.client);
+  o["mqttUser"]    = String(m.user);
+  o["mqttPassSet"] = m.pass[0] != '\0';
+  o["mqttTopic"]   = String(m.topic);
+  o["mqttFull"]    = String(m.fullTopic);
+  o["mqttHa"]      = m.discovery;
+}
+
+namespace {
+
+// Topic text: no spaces, control characters or MQTT wildcards, single
+// slashes, none at the start. "" when nothing is left.
+void topicFromText(const char* t, char* out, size_t cap) {
+  size_t n = 0;
+  for (const char* p = t; *p && n < cap - 1; p++) {
+    if ((uint8_t)*p <= ' ' || *p == '+' || *p == '#') continue;
+    if (*p == '/' && (n == 0 || out[n - 1] == '/')) continue;
+    out[n++] = *p;
+  }
+  out[n] = '\0';
+}
+
+}  // namespace
+
+bool mqttFromJson(JsonObjectConst j, Mqtt& m) {
+  const Mqtt before = m;
+  const Mqtt d = mqttDefaults();
+  if (j["mqttPort"].is<int>()) {
+    const int p = j["mqttPort"].as<int>();
+    if (p >= 1 && p <= 65535) m.port = (uint16_t)p;
+  }
+  if (j["mqttHost"].is<const char*>()) {       // "" = MQTT off; invalid = unchanged
+    const char* t = j["mqttHost"].as<const char*>();
+    while (*t == ' ') t++;
+    if (strncasecmp(t, "mqtt://", 7) == 0) t += 7;
+    char h[sizeof(m.host)];
+    if (ntpFromText(t, h, sizeof(h))) {
+      char* c = strchr(h, ':');
+      if (c && !strchr(c + 1, ':')) {          // "host:port" typed into one field
+        const int p = atoi(c + 1);
+        if (p >= 1 && p <= 65535) m.port = (uint16_t)p;
+        *c = '\0';
+      }
+      copyStr(m.host, sizeof(m.host), h);
+    }
+  }
+  if (j["mqttClient"].is<const char*>()) {
+    copyStr(m.client, sizeof(m.client), j["mqttClient"]);
+    if (!m.client[0]) copyStr(m.client, sizeof(m.client), d.client);
+  }
+  if (j["mqttPass"].is<const char*>() && j["mqttPass"].as<const char*>()[0])
+    copyStr(m.pass, sizeof(m.pass), j["mqttPass"]);
+  if (j["mqttUser"].is<const char*>()) {
+    copyStr(m.user, sizeof(m.user), j["mqttUser"]);
+    if (!m.user[0]) m.pass[0] = '\0';
+  }
+  if (j["mqttTopic"].is<const char*>()) {
+    topicFromText(j["mqttTopic"], m.topic, sizeof(m.topic));
+    if (!m.topic[0]) copyStr(m.topic, sizeof(m.topic), d.topic);
+  }
+  if (j["mqttFull"].is<const char*>()) {
+    char t[sizeof(m.fullTopic)];
+    topicFromText(j["mqttFull"], t, sizeof(t));
+    // Without %prefix% commands and states would share one topic
+    if (strstr(t, "%prefix%"))   copyStr(m.fullTopic, sizeof(m.fullTopic), t);
+    else if (!t[0])              copyStr(m.fullTopic, sizeof(m.fullTopic), d.fullTopic);
+    else if (strlen(t) + 10 < sizeof(t))
+      snprintf(m.fullTopic, sizeof(m.fullTopic), "%s%s%%prefix%%/", t, t[strlen(t) - 1] == '/' ? "" : "/");
+  }
+  if (j["mqttHa"].is<bool>()) m.discovery = j["mqttHa"];
+
+  return m.port != before.port || m.discovery != before.discovery ||
+         strcmp(m.host, before.host) || strcmp(m.client, before.client) ||
+         strcmp(m.user, before.user) || strcmp(m.pass, before.pass) ||
+         strcmp(m.topic, before.topic) || strcmp(m.fullTopic, before.fullTopic);
 }
 
 }  // namespace Settings

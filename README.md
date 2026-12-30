@@ -28,6 +28,7 @@ Tato verze ([rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32_F
 | **Pohyb motivů** (z petus 0.1.5) | *Motivy*: pod každým motivem (i vlastním) jde vybrat pohyb – posun doleva / doprava / nahoru / dolů, blikání, třpyt, sněžení, postupné kreslení po řádcích – a rychlost. Posun a blikání dělá závěs sám (jeden krátký příkaz, obrázek se znovu nenahrává), ostatní posílá ESP32 krok za krokem. Funguje i s paralelním ovládáním, kreslené efekty jsou tam ale pomalé (každý krok = připojení ke každému závěsu). |
 | **Výběr motivů** (z petus 0.1.5) | *Motivy → Přehrávání*: u každého vánočního i vlastního motivu zaškrtávátko, jestli se má promítat. Režim Motiv i střídání obrazovek procházejí jen zaškrtnuté; *Vybrat vše* / *Zrušit výběr*. Zaškrtnutí zapne střídání, *Zobrazit* ho vypne a nechá svítit jen jeden motiv. Nový vlastní motiv je vybraný hned. |
 | **Rychlejší překreslování** (z petus 0.1.5) | *Závěs → Překreslování*: **nejrychlejší** posílá jen body, které se změnily (bez mazání; celý obrázek po připojení, zapnutí, pravidelném obnovení a po použití ovladače), **rychlé** smaže a pošle jen svítící body a pokračuje hned, jak závěs odpoví, **pomalé** je původní cesta jako oficiální aplikace (asi 3,2 s). Když se objeví chybné body, zvolte pomalejší. Když se spojení přeruší hned po rychlém nahrání, ESP32 samo přejde na pomalé. |
+| **MQTT a Home Assistant** | *Systém → MQTT server*: připojení k MQTT serveru; zapnutí / vypnutí, hudební režimy, režimy obrazovky, závěsy, motivy a nastavení jdou ovládat a číst z domácí automatizace, v Home Assistantu se objeví samy. Topicy v části [MQTT](#mqtt). |
 
 Hotové soubory v [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) jsou z originálu a tyto změny
 neobsahují: firmware je potřeba přeložit (viz [Vlastní překlad](#vlastní-překlad-arduino-ide)).
@@ -202,6 +203,45 @@ Rychlost překreslování (záložka Závěs): **nejrychlejší** jen změněné
 jen svítící body, **pomalé** všech 400 bodů s pauzami oficiální aplikace (asi 3,2 s). První dvě pokračují hned,
 jak závěs odpoví, pauza aplikace je jen časový limit. Paket nemá nikdy víc než 79 bodů (242 B).
 
+## MQTT
+
+*Systém → MQTT server*: adresa, port, jméno klienta, uživatel MQTT, heslo, topic a úplný topic. Bez adresy je MQTT vypnuté.
+Názvy jsou jako u Tasmoty: `%prefix%` v úplném topicu se nahradí `cmnd`, `stat` nebo `tele`, `%topic%` topicem.
+
+| Topic (úplný topic `%prefix%/%topic%/`) | Obsah |
+|---|---|
+| `cmnd/<topic>/<příkaz>` | příkazy, na velikosti písmen nezáleží |
+| `stat/<topic>/STATE` | vypínače, režimy a nastavení jako JSON, retained, po každé změně (i z webu) |
+| `stat/<topic>/RESULT` | odpověď na příkaz: `{"command": "brightDay", "result": "ok"}` nebo důvod, proč ne |
+| `tele/<topic>/SENSOR` | aktuální obrazovka, spojení se závěsem, nalezené závěsy, letadlo, déšť a předpověď jako JSON, po změně a každou minutu |
+| `tele/<topic>/LWT` | `Online` / `Offline`, retained |
+
+| Záložka | Příkazy |
+|---|---|
+| Stav | `power` ON / OFF / TOGGLE, `music` 0–4 (0 = vypnuto), `mode` Automatic / Rotation / Clock / Aircraft / Radar / Forecast / Motif |
+| Závěs | `curtainScan`, `curtainConnect` [adresa], `curtainRemove` [adresa], `curtainAdd` adresa (paralelní ovládání), `fairyRot` 0 / 90 / 180 / 270, `fairyFlipH`, `fairyFlipV` |
+| Motivy | `motifCycle` (Go through the selected motifs / One motif), `motifCycleS`, `motif` číslo |
+| Poloha | `place`, `lat`, `lon` |
+| Letadla | `planeOn`, `planeRadius`, `planeMinAlt`, `planeCallsign`, `planePeriod`, `planeMinShow`, `planeColAlt`, `planeCol`, `viewOn`, `viewDir`, `viewHalf`, `viewRange` |
+| Radar | `radarOn`, `radarSrc` (CHMI / RainViewer), `rainRadius`, `rainDbz`, `radarBorder` |
+| Hodiny a počasí | `clockCol`, `clockDate`, `dateFmt`, `dateCol`, `fcOn`, `fcEvery`, `fcShow` |
+| Displej | `autoPlane`, `autoPlaneShow`, `autoPlaneEvery`, `rotClock`, `rotForecast`, `rotRadar`, `rotRadarDry`, `rotPlane`, `rotMotif`, `rotS`, `brightDay`, `brightNight`, `nightMode` (Off / Time range / Sunset to sunrise), `nightStart`, `nightEnd`, `nightAction`, `nightClockOnly` |
+| Systém | `musicGain` 1–100 |
+
+Příklad: `cmnd/fairy_curtain_1A2B/brightDay` se zprávou `40`. Vypínače berou ON / OFF / TOGGLE, výběry text nebo
+číslo z `/api/config`. Příkazy poslané s příznakem retain se ignorují (spustily by se po každém novém připojení).
+
+`curtainConnect` s adresou přepne na daný závěs, bez adresy se znovu připojí k zapamatovanému.
+`curtainRemove` závěs zapomene a vyřadí ho z paralelního ovládání; další hledání pak připojí první nalezený závěs,
+takže když je v dosahu jen jeden, je to zase ten samý.
+
+**Home Assistant**: se zaškrtnutou volbou *Home Assistant* se zařízení a vše výše objeví samo (MQTT discovery, prefix
+`homeassistant`): vypínače, tlačítka, výběry, čísla a senzory. Odškrtnutí je zase odebere.
+
+Spojení není šifrované (bez TLS), je určené pro server v domácí síti. Heslo je uložené jen v ESP32: stránka ho neukazuje
+a není ani v záloze nastavení. Verze lite nemá letadla, radar a předpověď, deska bez PSRAM radar. Není potřeba žádná další
+knihovna, MQTT klient je součástí jádra ESP32.
+
 ## Struktura projektu
 
 ```
@@ -214,6 +254,7 @@ screens.h/.cpp      hodiny, letadlo, počasí, radar, obrázky nastavení a test
 effects.h/.cpp      pohyb motivů (třpyt, sněžení, po řádcích)
 motifs.h/.cpp       vánoční knihovna (pixel art) a vlastní motivy v NVS
 station.h/.cpp      která obrazovka, noční režim, jas, napájení závěsu
+mqtt_bridge.h/.cpp  MQTT klient, příkazy, stavy, Home Assistant discovery
 settings, wifi_setup, web, web_page, fetcher, net, time_sync, sun, adsb,
 forecast, chmu, rainviewer, png_stream, radar_*  převzato z LED_Matrix_Panel
 ```

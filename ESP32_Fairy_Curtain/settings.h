@@ -10,6 +10,10 @@
  * WiFi credentials are stored under separate keys, so a firmware update that
  * changes the settings layout falls back to defaults but keeps the WiFi.
  * New fields always go to the END of Values (see Settings::begin).
+ *
+ * The MQTT connection (struct Mqtt) is stored on its own as well: only
+ * mqtt_bridge needs it, and its password must not get into the JSON that the
+ * web page and the settings export read.
  */
 #pragma once
 
@@ -121,6 +125,25 @@ namespace Settings {
   void wifi(char* ssid, size_t ssidCap, char* pass, size_t passCap);
   void setWifi(const char* ssid, const char* pass);
   void clearWifi();
+
+  // Connection to the MQTT server (mqtt_bridge.h). Empty host = MQTT off.
+  struct Mqtt {
+    char     host[64];
+    uint16_t port;
+    char     client[33];          // client name, also the device name in Home Assistant
+    char     user[49];            // "" = no login
+    char     pass[65];
+    char     topic[41];           // %topic%
+    char     fullTopic[65];       // like Tasmota: %prefix%/%topic%/, prefix = cmnd / stat / tele
+    bool     discovery;           // announce the entities to Home Assistant
+  };
+  Mqtt mqtt();
+  void setMqtt(const Mqtt& m);
+  /// The password is never in the output, only "mqttPassSet".
+  void mqttToJson(const Mqtt& m, JsonObject out);
+  /// Keys present in json onto m; an empty password leaves the stored one,
+  /// an empty user name clears it. Returns true when something changed.
+  bool mqttFromJson(JsonObjectConst json, Mqtt& m);
 
   // JSON form used by the web interface and for export / import.
   void toJson(const Values& v, JsonObject out);

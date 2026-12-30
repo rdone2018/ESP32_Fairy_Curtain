@@ -32,7 +32,7 @@
  *   - "PNGdec" by Larry Bank (newest)        – radar PNG decoding
  *   build_opt.h (in this folder) sets the PNGdec line buffer and a smaller
  *   NimBLE stack; the IDE passes it to the libraries too. WebServer, DNSServer, ESPmDNS,
- *   Preferences and Update come with the ESP32 core (3.x).
+ *   Preferences, Update and the MQTT client (esp_mqtt) come with the ESP32 core (3.x).
  *
  * First start:
  *   The ESP32 opens the WiFi network "ESP32-Fairy-Curtain-XXXX" (the curtain shows
@@ -54,6 +54,7 @@
  *   settings.h/.cpp    user settings in flash (NVS) + JSON for the web
  *   wifi_setup.h/.cpp  home WiFi, set-up access point, captive portal, mDNS
  *   web.h/.cpp         web server, JSON API, firmware update
+ *   mqtt_bridge.h/.cpp MQTT client: commands, states, Home Assistant discovery
  *   web_page.h         the settings page (HTML/CSS/JS, Czech + English)
  *   sky_data.h/.cpp    data shared between network task and station (mutex)
  *   fetcher.h/.cpp     background network task (core 0)
@@ -76,6 +77,7 @@
 #include "motifs.h"
 #include "wifi_setup.h"
 #include "web.h"
+#include "mqtt_bridge.h"
 #include "station.h"
 #include "console.h"
 #include "health.h"
@@ -107,6 +109,7 @@ void setup() {
   FairyBle::begin();       // Bluetooth before WiFi (both share the radio)
   WifiSetup::begin();
   Web::begin();
+  Mqtt::begin();
   Console::begin();
   Health::begin();         // watchdog last: setup() above may take a while
 }
@@ -114,6 +117,7 @@ void setup() {
 void loop() {
   WifiSetup::loop();
   Web::loop();
+  Mqtt::loop();
   Console::update();
   Station::update();
   Health::loop();

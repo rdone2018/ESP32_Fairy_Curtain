@@ -247,6 +247,15 @@
 #define FX_STEP_FAST_MS         300
 #define FX_STEP_OFFLINE_MS      3000             // no curtain answers: next step anyway (web preview)
 
+// MQTT (off until a server is entered on the System tab)
+#define DEFAULT_MQTT_PORT       1883
+#define DEFAULT_MQTT_NAME       "fairy_curtain"  // client name and topic, + "_1A2B" from the MAC
+#define DEFAULT_MQTT_FULL_TOPIC "%prefix%/%topic%/"
+#define DEFAULT_MQTT_DISCOVERY  true
+#define MQTT_HA_PREFIX          "homeassistant"  // Home Assistant discovery topic
+#define MQTT_SENSOR_PERIOD_MS   60000UL          // tele/.../SENSOR at least this often
+#define MQTT_SENSOR_MIN_MS      5000UL           // ... and after a change at most this often
+
 // Curtain
 #define DEFAULT_FAIRY_ENABLED   true
 #define DEFAULT_FAIRY_ROTATION  0                // 0 / 90 / 180 / 270 (clockwise)

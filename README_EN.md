@@ -28,6 +28,7 @@ This version ([rdone2018/ESP32_Fairy_Curtain](https://github.com/rdone2018/ESP32
 | **Motif movement** (from petus 0.1.5) | *Motifs*: under every motif (custom ones too) choose a movement – scrolling left / right / up / down, blinking, twinkle, snowfall, drawing line by line – and a speed. Scrolling and blinking are done by the curtain itself (one short command, no new upload), the rest is sent step by step by the ESP32. Works with parallel control too, but the drawn effects are slow there (every step = a connection to every curtain). |
 | **Motif selection** (from petus 0.1.5) | *Motifs → Playback*: a tick box for every Christmas and custom motif, whether it is shown. The Motif mode and the screen rotation go through the ticked ones only; *Select all* / *Select none*. Ticking switches the rotation on, *Show* switches it off and keeps one motif. A new custom motif is ticked at once. |
 | **Faster redrawing** (from petus 0.1.5) | *Curtain → Redrawing*: **fastest** sends only the points that changed (no clearing; a whole picture after connecting, power on, the regular refresh and use of the IR remote), **fast** clears and sends only the lit points, going on as soon as the curtain answers, **slow** is the original way of the official app (about 3.2 s). If wrong points appear, choose a slower mode. If the link is lost right after a fast upload, the ESP32 switches to the slow one by itself. |
+| **MQTT and Home Assistant** | *System → MQTT server*: connects to an MQTT server; switching on / off, music modes, screen modes, curtains, motifs and the settings can be controlled and read from home automation, in Home Assistant they appear by themselves. Topics in [MQTT](#mqtt). |
 
 The ready-made files in [Releases](https://github.com/petus/ESP32_Fairy_Curtain/releases) are from the original and do not
 include these changes: build the firmware yourself (see [Building it yourself](#building-it-yourself-arduino-ide)).
@@ -202,6 +203,45 @@ Redrawing speed (Curtain tab): **fastest** only the changed points, no clearing;
 **slow** all 400 points with the pauses of the official app (about 3.2 s). The first two go on as soon as the curtain answers,
 the app's pause is only the time-out. A packet never has more than 79 points (242 B).
 
+## MQTT
+
+*System → MQTT server*: host, port, client name, MQTT user, password, topic and full topic. Without a host MQTT is off.
+The names follow Tasmota: `%prefix%` in the full topic is replaced by `cmnd`, `stat` or `tele`, `%topic%` by the topic.
+
+| Topic (full topic `%prefix%/%topic%/`) | Content |
+|---|---|
+| `cmnd/<topic>/<command>` | commands, upper / lower case does not matter |
+| `stat/<topic>/STATE` | switches, modes and settings as JSON, retained, sent after every change (from the web page too) |
+| `stat/<topic>/RESULT` | answer to a command: `{"command": "brightDay", "result": "ok"}` or the reason why not |
+| `tele/<topic>/SENSOR` | screen now, curtain connection, curtains found, aircraft, rain and forecast as JSON, after a change and every minute |
+| `tele/<topic>/LWT` | `Online` / `Offline`, retained |
+
+| Tab | Commands |
+|---|---|
+| Status | `power` ON / OFF / TOGGLE, `music` 0–4 (0 = off), `mode` Automatic / Rotation / Clock / Aircraft / Radar / Forecast / Motif |
+| Curtain | `curtainScan`, `curtainConnect` [address], `curtainRemove` [address], `curtainAdd` address (parallel control), `fairyRot` 0 / 90 / 180 / 270, `fairyFlipH`, `fairyFlipV` |
+| Motifs | `motifCycle` (Go through the selected motifs / One motif), `motifCycleS`, `motif` number |
+| Location | `place`, `lat`, `lon` |
+| Aircraft | `planeOn`, `planeRadius`, `planeMinAlt`, `planeCallsign`, `planePeriod`, `planeMinShow`, `planeColAlt`, `planeCol`, `viewOn`, `viewDir`, `viewHalf`, `viewRange` |
+| Radar | `radarOn`, `radarSrc` (CHMI / RainViewer), `rainRadius`, `rainDbz`, `radarBorder` |
+| Clock & weather | `clockCol`, `clockDate`, `dateFmt`, `dateCol`, `fcOn`, `fcEvery`, `fcShow` |
+| Display | `autoPlane`, `autoPlaneShow`, `autoPlaneEvery`, `rotClock`, `rotForecast`, `rotRadar`, `rotRadarDry`, `rotPlane`, `rotMotif`, `rotS`, `brightDay`, `brightNight`, `nightMode` (Off / Time range / Sunset to sunrise), `nightStart`, `nightEnd`, `nightAction`, `nightClockOnly` |
+| System | `musicGain` 1–100 |
+
+Example: `cmnd/fairy_curtain_1A2B/brightDay` with the message `40`. Switches take ON / OFF / TOGGLE, choices the text or
+the number used in `/api/config`. Commands sent with the retain flag are ignored (they would run again after every reconnect).
+
+`curtainConnect` with an address switches to that curtain, without one it connects to the remembered curtain again.
+`curtainRemove` forgets the curtain and takes it out of parallel control; the next scan then connects to the first
+curtain found, so with only one curtain in range it is the same one again.
+
+**Home Assistant**: with the *Home Assistant* box ticked, the device and all of the above appear by themselves
+(MQTT discovery, prefix `homeassistant`): switches, buttons, selects, numbers and sensors. Unticking removes them.
+
+The connection is not encrypted (no TLS), it is meant for a server in the home network. The password is stored in the
+ESP32 only: it is not shown on the page nor saved in the settings backup. The lite build leaves out aircraft, radar and forecast,
+a board without PSRAM the radar. No extra library is needed, the MQTT client is part of the ESP32 core.
+
 ## Project structure
 
 ```
@@ -214,6 +254,7 @@ screens.h/.cpp      clock, aircraft, weather, radar, setup and test pictures
 effects.h/.cpp      motif movement (twinkle, snowfall, line by line)
 motifs.h/.cpp       Christmas library (pixel art), custom motifs in NVS
 station.h/.cpp      which screen, night mode, brightness, curtain power
+mqtt_bridge.h/.cpp  MQTT client, commands, states, Home Assistant discovery
 settings, wifi_setup, web, web_page, fetcher, net, time_sync, sun, adsb,
 forecast, chmu, rainviewer, png_stream, radar_*  taken from LED_Matrix_Panel
 ```

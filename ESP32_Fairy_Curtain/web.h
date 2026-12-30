@@ -5,7 +5,9 @@
  *   GET  /                 settings page (web_page.h)
  *   GET  /api/status       time, screen, WiFi, curtain, aircraft, radar, memory, picture
  *   GET  /api/config       all settings
- *   POST /api/config       change settings (JSON, only the keys sent)
+ *   POST /api/config       change settings (JSON, only the keys sent); MQTT server: mqttHost,
+ *                          mqttPort, mqttClient, mqttUser, mqttPass (never sent back,
+ *                          mqttPassSet instead), mqttTopic, mqttFull, mqttHa
  *   GET  /api/scan         WiFi networks around ({done:false} while scanning)
  *   POST /api/wifi         {ssid, pass} – connect to a home network
  *   POST /api/wifi/forget  forget the home network -> access point
@@ -41,9 +43,16 @@
  */
 #pragma once
 
+#include <ArduinoJson.h>
+
 namespace Web {
 
   void begin();
   void loop();
+
+  /// Change settings (keys as in /api/config, without the MQTT ones) and react
+  /// to them: new radar download, clock, curtain... Loop task only. Also used
+  /// for MQTT commands.
+  void applyConfig(JsonObjectConst json);
 
 }  // namespace Web
